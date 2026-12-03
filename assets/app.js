@@ -468,20 +468,36 @@ window.PlanParser = (() => {
 
   const rowText = row => rowChunks(row.items).map(c => c.text).join(' ').replace(/\s+/g, ' ').trim();
 
-  /** Detecta la tabla oficial UAM por sus siete columnas reales. */
+  /** Detecta tablas oficiales UAM de 5 o 7 columnas (con o sin COREQUISITO/RELACION). */
   function tableHeader(row) {
     const found = {};
     for (const it of row.items) {
       const n = norm(it.str);
-      if (n === 'CODIGO') found.CODIGO = it.x;
+      if (n === 'NO' || n === 'NO.' || n === 'N°' || n === 'Nº') found.NO = it.x;
+      else if (n === 'CODIGO') found.CODIGO = it.x;
       else if (n === 'ASIGNATURA') found.ASIGNATURA = it.x;
-      else if (n === 'REQUISITO') found.REQUISITO = it.x;
-      else if (n === 'COREQUISITO') found.COREQUISITO = it.x;
+      else if (n === 'REQUISITO' || n === 'REQUISITOS') found.REQUISITO = it.x;
+      else if (n === 'COREQUISITO' || n === 'CORREQUISITO') found.COREQUISITO = it.x;
       else if (n === 'RELACION') found.RELACION = it.x;
-      else if (n === 'CR') found.CR = it.x;
-      else if (n === 'HORAS') found.HORAS = it.x;
+      else if (n === 'CR' || n === 'CRED' || n === 'CREDITOS') found.CR = it.x;
+      else if (n === 'HORAS' || n === 'HRS') found.HORAS = it.x;
     }
-    return ['CODIGO','ASIGNATURA','REQUISITO','COREQUISITO','RELACION','CR','HORAS'].every(k => Number.isFinite(found[k])) ? found : null;
+    if (!['CODIGO', 'ASIGNATURA', 'REQUISITO', 'CR', 'HORAS'].every(k => Number.isFinite(found[k]))) return null;
+    found.hasCoreq = Number.isFinite(found.COREQUISITO);
+    found.hasRel = Number.isFinite(found.RELACION);
+    return found;
+  }
+
+  function findPageHeader(rows) {
+    for (let i = 0; i < rows.length; i++) {
+      const h = tableHeader(rows[i]);
+      if (h) return { h, startIndex: i + 1 };
+    }
+    for (let i = 0; i < rows.length - 1; i++) {
+      const h = tableHeader({ items: [...rows[i].items, ...rows[i + 1].items] });
+      if (h) return { h, startIndex: i + 2 };
+    }
+    return null;
   }
 
   /**
@@ -524,7 +540,7 @@ window.PlanParser = (() => {
   }
 
   function parseUamPages(pages) {
-    const hasOfficialHeader = pages.some(page => page.rows.some(row => !!tableHeader(row)));
+    const hasOfficialHeader = pages.some(page => !!findPageHeader(page.rows));
     if (!hasOfficialHeader) return null;
 
     const rawCourses = [];
@@ -539,9 +555,13 @@ window.PlanParser = (() => {
         const text = rowText(row);
         let m = text.match(/^\s*PROGRAMA:\s*([A-Z0-9-]+)\s*-\s*(.+?)\s*$/i);
         if (m && !title) title = clean(m[2]);
+        if (!title) {
+          const mPlan = text.match(/^\s*PLAN\s+DE\s+ESTUDIOS\s*[-–—:]\s*(.+?)\s*$/i);
+          if (mPlan) title = clean(mPlan[1]);
+        }
         m = text.match(/^\s*PLAN:\s*([A-Z0-9-]+)\s*$/i);
         if (m && !planCode) planCode = m[1].trim();
-        if (/TOTALES\s+PLAN/i.test(strip(text))) {
+        if (/TOTALES\s+(?:GENERALES\s+DEL\s+)?PLAN/i.test(strip(text))) {
           const nums = text.match(/\b\d+\b/g) || [];
           if (nums.length >= 2) {
             sourceCreditTotal = Number(nums[nums.length - 2]);
@@ -550,38 +570,40 @@ window.PlanParser = (() => {
         }
       }
 
-      const headerRow = page.rows.find(row => !!tableHeader(row));
-      if (!headerRow) continue;
-      const h = tableHeader(headerRow);
-      const hIndex = page.rows.indexOf(headerRow);
-      const bounds = {
-        indexCode: h.CODIGO - 30,
-        codeName: (h.CODIGO + h.ASIGNATURA) / 2 - 2,
-        nameReq: (h.ASIGNATURA + h.REQUISITO) / 2,
-        reqCoreq: (h.REQUISITO + h.COREQUISITO) / 2,
-        coreqRel: (h.COREQUISITO + h.RELACION) / 2,
-        relCr: (h.RELACION + h.CR) / 2,
-        crHours: (h.CR + h.HORAS) / 2
-      };
+      const headerInfo = findPageHeader(page.rows);
+      if (!headerInfo) continue;
+      const { h, startIndex } = headerInfo;
+      const colDefs = [
+        { key: 'code', x: h.CODIGO },
+        { key: 'name', x: h.ASIGNATURA },
+        { key: 'req', x: h.REQUISITO },
+        ...(h.hasCoreq ? [{ key: 'coreq', x: h.COREQUISITO }] : []),
+        ...(h.hasRel ? [{ key: 'relation', x: h.RELACION }] : []),
+        { key: 'credits', x: h.CR },
+        { key: 'hours', x: h.HORAS }
+      ].sort((a, b) => a.x - b.x);
+      const indexCodeBound = Number.isFinite(h.NO) ? (h.NO + h.CODIGO) / 2 : h.CODIGO - 24;
       const classify = x => {
-        if (x < bounds.indexCode) return 'index';
-        if (x < bounds.codeName) return 'code';
-        if (x < bounds.nameReq) return 'name';
-        if (x < bounds.reqCoreq) return 'req';
-        if (x < bounds.coreqRel) return 'coreq';
-        if (x < bounds.relCr) return 'relation';
-        if (x < bounds.crHours) return 'credits';
-        return 'hours';
+        if (x < indexCodeBound) return 'index';
+        for (let i = 0; i < colDefs.length - 1; i++) {
+          const mid = (colDefs[i].x + colDefs[i + 1].x) / 2;
+          const bound = colDefs[i].key === 'code' ? mid - 2 : mid;
+          if (x < bound) return colDefs[i].key;
+        }
+        return colDefs[colDefs.length - 1].key;
       };
 
-      for (let ri = hIndex + 1; ri < page.rows.length; ri++) {
+      for (let ri = startIndex; ri < page.rows.length; ri++) {
         const row = page.rows[ri];
         const text = rowText(row);
         if (!text) continue;
         const n = norm(text);
 
-        const sem = detectSemester(text);
-        if (sem && /SEMESTRE|PERIODO|CICLO|NIVEL|BLOQUE/i.test(strip(text))) {
+        const textSinSubtotal = text.replace(/subtotales\s+per[ií]odo:?.*$/i, '').trim();
+        const sem = !/\baprobado\b/i.test(strip(textSinSubtotal)) && !findCodes(textSinSubtotal).length
+          ? detectSemester(textSinSubtotal)
+          : null;
+        if (sem && /SEMESTRE|PERIODO|CICLO|NIVEL|BLOQUE/i.test(strip(textSinSubtotal))) {
           semester = sem;
           current = null;
           continue;
@@ -594,29 +616,43 @@ window.PlanParser = (() => {
         }
         if (inElectiveOptions) continue;
 
-        if (n.includes('TOTALES PERIODO') || n.includes('TOTALES PLAN')) {
+        if (n.includes('SUBTOTALES PERIODO') || n.includes('TOTALES PERIODO') || n.includes('TOTALES PLAN') || n.includes('TOTALES GENERALES')) {
           current = null;
           continue;
         }
-        if (n.includes('PAGINA ') || n === 'UNIVERSIDAD AMERICANA' || n === 'PLAN DE ESTUDIOS' || n.startsWith('PROGRAMA:') || n.startsWith('PLAN:')) continue;
+        if (n.includes('PAGINA ') || n === 'UNIVERSIDAD AMERICANA' || n === 'PLAN DE ESTUDIOS' || n.startsWith('PLAN DE ESTUDIOS -') || n.startsWith('PROGRAMA:') || n.startsWith('PLAN:')) continue;
 
         const cols = { index: [], code: [], name: [], req: [], coreq: [], relation: [], credits: [], hours: [] };
         for (const chunk of rowChunks(row.items)) cols[classify(chunk.x)].push(chunk.text);
         const val = Object.fromEntries(Object.entries(cols).map(([k, v]) => [k, clean(v.join(' '))]));
-        const index = val.index.replace(/\s+/g, '');
-        const printedCode = val.code.replace(/\s+/g, '').toUpperCase();
 
-        if (/^\d{1,3}$/.test(index) && STRICT_CODE_RE.test(printedCode)) {
+        let index = val.index.replace(/\s+/g, '');
+        let printedCode = val.code.replace(/\s+/g, '').toUpperCase();
+        let courseName = val.name;
+
+        if (!STRICT_CODE_RE.test(printedCode)) {
+          const leftTokens = clean(`${val.index} ${val.code}`).split(/\s+/).filter(Boolean);
+          const codeIdx = leftTokens.findIndex(tok => STRICT_CODE_RE.test(tok.toUpperCase()));
+          if (codeIdx >= 0) {
+            printedCode = leftTokens[codeIdx].toUpperCase();
+            const numTok = leftTokens.find((tok, idx) => idx !== codeIdx && /^\d{1,3}$/.test(tok));
+            if (numTok) index = numTok;
+            const extraName = leftTokens.slice(codeIdx + 1).filter(tok => !/^\d{1,3}$/.test(tok)).join(' ');
+            if (extraName) courseName = clean(`${extraName} ${courseName}`);
+          }
+        }
+
+        if ((/^\d{1,3}$/.test(index) || !index) && STRICT_CODE_RE.test(printedCode)) {
           if (semester == null) {
             skippedWithoutSemester++;
             current = null;
             continue;
           }
           current = {
-            index: Number(index),
+            index: Number(index) || rawCourses.length + 1,
             semester,
             code: printedCode,
-            name: val.name,
+            name: courseName,
             reqRaw: val.req.replace(/\s+/g, ''),
             coreqRaw: val.coreq.replace(/\s+/g, ''),
             relation: val.relation.replace(/\s+/g, ''),
