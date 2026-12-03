@@ -4766,6 +4766,16 @@ window.PlanParser = (() => {
         if(state.view==='mapa'){requestAnimationFrame(drawRequirementMap);setTimeout(drawRequirementMap,300);}
         break;
       }
+      case 'schedule-prev-week': ui.scheduleWeekOffset = (ui.scheduleWeekOffset || 0) - 1; render(); break;
+      case 'schedule-next-week': ui.scheduleWeekOffset = (ui.scheduleWeekOffset || 0) + 1; render(); break;
+      case 'schedule-today': {
+        ui.scheduleWeekOffset = 0;
+        const d = new Date().getDay();
+        ui.scheduleDay = d === 0 ? 0 : Math.min(5, d - 1);
+        render();
+        break;
+      }
+      case 'schedule-mode': ui.scheduleMode = t.dataset.mode || 'week'; render(); break;
       case 'schedule-day': ui.scheduleDay=Math.min(5,Math.max(0,Number(t.dataset.day)||0));render();break;
       case 'toggle': {
         e.stopPropagation();
