@@ -8,12 +8,14 @@
   const $ = id => document.getElementById(id);
   let registro = false;
   const emailValido = value => /^[^\s@]+@uamv\.edu\.ni$/i.test(value.trim());
+
   function mostrarMensaje(texto, tipo = 'error') {
     const el = $('feedback');
     el.textContent = texto;
     el.classList.toggle('info', tipo === 'info');
     el.classList.toggle('hidden', !texto);
   }
+
   function cambiarModo(crear) {
     registro = crear;
     $('nameField').classList.toggle('hidden', !crear);
@@ -28,19 +30,23 @@
     $('clave').value = '';
     mostrarMensaje('');
   }
+
   $('switchMode').addEventListener('click', () => cambiarModo(!registro));
+
   $('showPassword').addEventListener('click', () => {
     const visible = $('clave').type === 'text';
     $('clave').type = visible ? 'password' : 'text';
     $('showPassword').setAttribute('aria-pressed', String(!visible));
     $('showPassword').setAttribute('aria-label', visible ? 'Mostrar contraseña' : 'Ocultar contraseña');
   });
+
   $('forgotPassword').addEventListener('click', () => mostrarMensaje(
     esLocal
       ? 'La recuperación automática de contraseñas aún no está disponible en esta versión local. Contacta al administrador del proyecto para recuperar el acceso.'
       : 'La recuperación automática de contraseñas aún no está disponible. Contacta al administrador del proyecto para recuperar el acceso.',
     'info'
   ));
+
   $('authForm').addEventListener('submit', async event => {
     event.preventDefault();
     const correo = $('correo').value.trim().toLowerCase();
@@ -51,16 +57,36 @@
     const payload = {correo, clave};
     if (registro) payload.nombre = $('nombre').value.trim();
     if (registro && payload.nombre.length < 2) return mostrarMensaje('Escribe tu nombre completo.');
+
     $('submitBtn').disabled = true;
     mostrarMensaje('');
     try {
       const response = await fetch(`${API}/${registro ? 'registro' : 'login'}`, {
-        method: 'POST', credentials: 'include',
+        method: 'POST',
+        credentials: 'include',
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify(payload)
       });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || 'No se pudo completar el acceso.');
+
+      const rawText = await response.text();
+      let data = {};
+      let esJson = false;
+      try {
+        if (rawText) {
+          data = JSON.parse(rawText);
+          esJson = true;
+        }
+      } catch {
+        data = {};
+      }
+
+      if (!response.ok) {
+        throw new Error(data.error || `Error ${response.status} al completar el acceso.`);
+      }
+      if (!esJson) {
+        throw new Error('El servidor no devolvió una respuesta JSON válida. Revisa la configuración de /api en Vercel.');
+      }
+
       location.replace('./index.html');
     } catch (err) {
       mostrarMensaje(err instanceof TypeError
@@ -72,6 +98,7 @@
       $('submitBtn').disabled = false;
     }
   });
+
   fetch(API + '/me', {credentials: 'include'}).then(response => {
     if (response.ok) location.replace('./index.html');
   }).catch(() => {});
