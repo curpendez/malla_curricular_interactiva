@@ -1,7 +1,10 @@
 /* Login: presentación y eventos en JavaScript; contraseñas/sesiones en Python. */
 (() => {
   'use strict';
-  const API = 'http://127.0.0.1:5050/api/auth';
+  const esLocal =
+    window.location.hostname === '127.0.0.1' || window.location.hostname === 'localhost';
+  const BASE_API = esLocal ? 'http://127.0.0.1:5050' : window.location.origin;
+  const API = `${BASE_API}/api/auth`;
   const $ = id => document.getElementById(id);
   let registro = false;
   const emailValido = value => /^[^\s@]+@uamv\.edu\.ni$/i.test(value.trim());
@@ -33,7 +36,10 @@
     $('showPassword').setAttribute('aria-label', visible ? 'Mostrar contraseña' : 'Ocultar contraseña');
   });
   $('forgotPassword').addEventListener('click', () => mostrarMensaje(
-    'La recuperación automática de contraseñas aún no está disponible en esta versión local. Contacta al administrador del proyecto para recuperar el acceso.', 'info'
+    esLocal
+      ? 'La recuperación automática de contraseñas aún no está disponible en esta versión local. Contacta al administrador del proyecto para recuperar el acceso.'
+      : 'La recuperación automática de contraseñas aún no está disponible. Contacta al administrador del proyecto para recuperar el acceso.',
+    'info'
   ));
   $('authForm').addEventListener('submit', async event => {
     event.preventDefault();
@@ -58,7 +64,9 @@
       location.replace('./index.html');
     } catch (err) {
       mostrarMensaje(err instanceof TypeError
-        ? 'No hay conexión con Python. Ejecuta python3 servidor.py y abre Go Live en http://127.0.0.1:5500.'
+        ? (esLocal
+            ? 'No hay conexión con Python. Ejecuta python3 servidor.py y abre Go Live en http://127.0.0.1:5500.'
+            : 'No se pudo conectar con el servidor en línea. Intenta de nuevo en unos momentos.')
         : err.message);
     } finally {
       $('submitBtn').disabled = false;
