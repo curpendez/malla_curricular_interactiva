@@ -165,9 +165,14 @@
             });
         }
       } else if (debeRecargar) {
-        setTimeout(() => {
-          window.location.reload();
-        }, 700);
+        const aplicado = data.state && typeof window.aplicarEstadoChatbot === 'function'
+          ? window.aplicarEstadoChatbot(data.state)
+          : false;
+        if (!aplicado) {
+          setTimeout(() => {
+            window.location.reload();
+          }, 700);
+        }
       }
       history.push({ role: 'user', text });
       history.push({ role: 'model', text: data.respuesta });

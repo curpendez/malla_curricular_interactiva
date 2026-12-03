@@ -1262,6 +1262,26 @@ window.PlanParser = (() => {
       } else delete taken[ref.course.key];
     });
   }
+  window.aplicarEstadoChatbot = (nuevoEstado) => {
+    if (!nuevoEstado || typeof nuevoEstado !== 'object') return false;
+    const vistaActual = state.view;
+    const activaActual = state.active;
+    const campos = [
+      'careers', 'taken', 'grades', 'careerRecords', 'events',
+      'scheduleCareer', 'currentCoursesByPlan', 'tasks',
+      'studyLog', 'studyDailyGoal', 'studySelection', 'academicExtras'
+    ];
+    for (const k of campos) {
+      if (nuevoEstado[k] !== undefined) state[k] = nuevoEstado[k];
+    }
+    state.view = vistaActual;
+    if (state.careers[activaActual]) state.active = activaActual;
+    reconcileSharedApprovals();
+    if (typeof syncCareerData === 'function') syncCareerData();
+    if (typeof save === 'function') save();
+    if (typeof render === 'function') render();
+    return true;
+  };
   // Python calcula la disponibilidad y el servidor devuelve una proyección cacheada.
   // Se conserva una evaluación de respaldo durante la carga inicial o sin conexión.
   const statusOf = (x, ci = activeIdx()) => {
