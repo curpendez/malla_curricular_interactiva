@@ -12,7 +12,11 @@ from pathlib import Path
 from threading import RLock
 
 BASE = Path(__file__).resolve().parent
-STORAGE = Path.home() / '.ruta_academica_datos'
+STORAGE = (
+    Path('/tmp') / '.ruta_academica_datos'
+    if (os.environ.get('VERCEL') or os.environ.get('AWS_LAMBDA_FUNCTION_NAME'))
+    else Path.home() / '.ruta_academica_datos'
+)
 DATOS = STORAGE / 'datos'
 USUARIOS = STORAGE / 'datos_usuarios'
 INDICE = DATOS / 'indice_usuarios.json'
@@ -51,7 +55,10 @@ def guardar_json(path, value):
             json.dump(value, file, ensure_ascii=False, indent=2)
             file.flush()
             os.fsync(file.fileno())
-        os.chmod(temp_name, 0o600)
+        try:
+            os.chmod(temp_name, 0o600)
+        except OSError:
+            pass
         os.replace(temp_name, path)
     finally:
         if os.path.exists(temp_name):
@@ -138,6 +145,7 @@ def publico(usuario):
 def registrar(nombre, correo, clave):
     nombre, correo = validar_registro(nombre, correo, clave)
     with LOCK:
+        preparar_archivos()
         indice = leer_json(INDICE, {'correos': {}})
         if correo in indice['correos']:
             raise ValueError('Ya existe una cuenta con ese correo.')
@@ -162,6 +170,7 @@ def autenticar(correo, clave):
     if not re.fullmatch(r'[^\s@]+@uamv\.edu\.ni', correo):
         raise ValueError('Utilizá tu correo institucional @uamv.edu.ni.')
     with LOCK:
+        preparar_archivos()
         indice = leer_json(INDICE, {'correos': {}})
         usuario_id = indice['correos'].get(correo)
         usuario = usuario_archivo(usuario_id) if usuario_id else None
@@ -184,6 +193,7 @@ def autenticar(correo, clave):
 def crear_sesion(usuario_id):
     token = secrets.token_urlsafe(32)
     with LOCK:
+        preparar_archivos()
         usuario = usuario_archivo(usuario_id)
         if not usuario:
             raise ValueError('Usuario no encontrado')
@@ -210,8 +220,8 @@ def usuario_actual(environ):
         return None
     token_hash = hashlib.sha256(token.encode()).hexdigest()
     with LOCK:
-        # Índice auxiliar de sesiones, reconstruido en memoria a partir de los JSON.
-        # En una app local con pocos usuarios, este recorrido es suficiente.
+        if not USUARIOS.exists():
+            return None
         for path in USUARIOS.glob('*.json'):
             usuario = leer_json(path)
             if usuario and any(hmac.compare_digest(x.get('token_hash', ''), token_hash) and x.get('vence', 0) > time.time() for x in usuario.get('sesiones', [])):
@@ -241,11 +251,10 @@ def guardar_estado(usuario_id, state):
     if not isinstance(state, dict):
         raise ValueError('Estado académico inválido')
     with LOCK:
+        preparar_archivos()
         data = usuario_archivo(usuario_id)
         if not data:
             raise ValueError('Usuario no encontrado')
-        # No modificar el archivo si no hubo cambios reales.
-        # Evita recargas de Live Server y escrituras redundantes.
         if data.get('estado_academico') == state:
             return
         data['estado_academico'] = state
@@ -265,6 +274,7 @@ def guardar_perfil(usuario_id, changes):
     allowed = {'name': 80, 'subtitle': 100, 'career': 100, 'semester': 12,
                'status': 28, 'bio': 160, 'avatarStyle': 12}
     with LOCK:
+        preparar_archivos()
         data = usuario_archivo(usuario_id)
         if not data:
             raise ValueError('Usuario no encontrado')
@@ -283,7 +293,12 @@ def guardar_perfil(usuario_id, changes):
 
 
 def cookie_sesion(token, environ):
-    secure = '; Secure' if environ.get('wsgi.url_scheme') == 'https' else ''
+    es_https = (
+        environ.get('wsgi.url_scheme') == 'https'
+        or environ.get('HTTP_X_FORWARDED_PROTO') == 'https'
+        or bool(os.environ.get('VERCEL'))
+    )
+    secure = '; Secure' if es_https else ''
     return f'ra_sesion={token}; HttpOnly; SameSite=Lax; Path=/; Max-Age={SESSION_SECONDS}{secure}'
 
 
