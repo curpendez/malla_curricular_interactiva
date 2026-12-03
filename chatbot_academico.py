@@ -700,3 +700,174 @@ def generar_pdf_academico(usuario: dict, perfil: dict, state: dict) -> bytes:
         pdf.extend(f"{offsets.get(oid, 0):010d} 00000 n \n".encode("ascii"))
     pdf.extend(f"trailer\n<< /Size {max_obj + 1} /Root 1 0 R >>\nstartxref\n{xref_pos}\n%%EOF\n".encode("ascii"))
     return bytes(pdf)
+
+
+def estandarizar_plan_con_ia(texto_pdf: str, nombre_archivo: str = "", api_key: str = "") -> dict:
+    """Convierte un PDF no estandarizado al formato estándar de Ruta Académica o informa qué le hace falta."""
+    texto = str(texto_pdf or "").strip()
+    if len(texto) < 60:
+        return {
+            "estandarizable": False,
+            "faltantes": [
+                "El PDF no contiene texto seleccionable suficiente (posiblemente está escaneado como imagen).",
+                "Se requiere un PDF con texto seleccionable que incluya semestres, códigos o nombres de asignaturas."
+            ],
+            "courses": []
+        }
+
+    clave = (api_key or GEMINI_API_KEY).strip()
+    if not clave:
+        return {
+            "estandarizable": False,
+            "faltantes": [
+                "El PDF no sigue la tabla estándar de Ruta Académica (columnas CÓDIGO, ASIGNATURA, REQUISITO, CR, HORAS).",
+                "No se pudo activar la estandarización automática porque falta configurar GEMINI_API_KEY en el servidor."
+            ],
+            "courses": []
+        }
+
+    prompt = (
+        "Eres un validador y estandarizador estricto de planes de estudio universitarios para el sistema Ruta Académica.\n"
+        "Analiza el texto extraído de un PDF que NO sigue la plantilla estándar y decide si contiene los datos mínimos "
+        "para reconstruir un plan de estudios válido.\n\n"
+        "REQUISITOS MÍNIMOS DEL ESTÁNDAR:\n"
+        "1. Lista clara de asignaturas con su nombre real.\n"
+        "2. Organización por semestres, periodos, ciclos o niveles (1 a 12).\n"
+        "3. Códigos de asignatura (si faltan códigos explícitos pero existen nombres y semestres claros, indica en advertencias; "
+        "si no hay asignaturas reales o no se distingue a qué semestre pertenece cada materia, marca estandarizable=false).\n"
+        "4. Nunca inventes materias, créditos ni prerrequisitos que no aparezcan en el texto.\n\n"
+        "Devuelve ÚNICAMENTE un JSON válido (sin markdown ni texto adicional) con esta estructura exacta:\n"
+        "{\n"
+        "  \"estandarizable\": true o false,\n"
+        "  \"title\": \"Nombre de la carrera\",\n"
+        "  \"planCode\": \"Código del plan o vacío\",\n"
+        "  \"faltantes\": [\"Lista exacta de lo que le falta al documento si estandarizable es false\"],\n"
+        "  \"warnings\": [\"Advertencias menores si faltaron datos opcionales como horas o algunos créditos\"],\n"
+        "  \"courses\": [\n"
+        "    {\"code\": \"MTM0108\", \"name\": \"Matemática Básica\", \"semester\": 1, \"credits\": 4, \"hours\": 180, \"prereqs\": [\"COD1\"]}\n"
+        "  ]\n"
+        "}\n\n"
+        f"Archivo: {nombre_archivo or 'plan.pdf'}\n"
+        f"TEXTO EXTRAÍDO DEL PDF:\n{texto[:45000]}"
+    )
+
+    payload = {
+        "contents": [{"role": "user", "parts": [{"text": prompt}]}],
+        "generationConfig": {"temperature": 0.1, "maxOutputTokens": 8192, "responseMimeType": "application/json"},
+    }
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent?key={clave}"
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+
+    try:
+        with urllib.request.urlopen(req, timeout=45) as resp:
+            body = json.loads(resp.read().decode("utf-8"))
+            partes = (body.get("candidates") or [{}])[0].get("content", {}).get("parts") or []
+            raw_json = "".join(p.get("text", "") for p in partes).strip()
+            raw_json = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw_json, flags=re.IGNORECASE).strip()
+            data = json.loads(raw_json)
+    except Exception as e:
+        return {
+            "estandarizable": False,
+            "faltantes": [
+                "El PDF no sigue el formato estándar de columnas (CÓDIGO, ASIGNATURA, REQUISITO, CR, HORAS).",
+                f"No se pudo completar la estandarización automática ({str(e)[:140]})."
+            ],
+            "courses": []
+        }
+
+    faltantes = [str(x).strip() for x in (data.get("faltantes") or []) if str(x).strip()]
+    warnings = [str(x).strip() for x in (data.get("warnings") or []) if str(x).strip()]
+    raw_courses = data.get("courses") if isinstance(data.get("courses"), list) else []
+
+    if not data.get("estandarizable") or not raw_courses:
+        if not faltantes:
+            faltantes = [
+                "No se encontraron asignaturas estructuradas con semestre y nombre.",
+                "El documento debe incluir al menos: semestre/periodo, código, nombre de asignatura y requisitos."
+            ]
+        return {"estandarizable": False, "faltantes": faltantes, "courses": []}
+
+    cursos_limpios = []
+    vistos = set()
+    sin_semestre = 0
+    for idx, c in enumerate(raw_courses, 1):
+        if not isinstance(c, dict):
+            continue
+        nombre = " ".join(str(c.get("name") or "").split())
+        if not nombre:
+            continue
+        try:
+            sem = int(c.get("semester"))
+        except (TypeError, ValueError):
+            sin_semestre += 1
+            continue
+        if not (1 <= sem <= 12):
+            sin_semestre += 1
+            continue
+
+        code_raw = re.sub(r"\s+", "", str(c.get("code") or "")).upper()
+        if not code_raw:
+            code_raw = f"MAT{sem:02d}{idx:02d}"
+        key = re.sub(r"[\s\-._]", "", code_raw)
+        if key in vistos:
+            continue
+        vistos.add(key)
+
+        cr = c.get("credits")
+        try:
+            cr = float(cr) if cr is not None and str(cr).strip() != "" else None
+            if cr is not None and not (0 < cr <= 30):
+                cr = None
+        except (TypeError, ValueError):
+            cr = None
+
+        hrs = c.get("hours")
+        try:
+            hrs = int(round(float(hrs))) if hrs is not None and str(hrs).strip() != "" else None
+            if hrs is not None and not (0 < hrs <= 1000):
+                hrs = None
+        except (TypeError, ValueError):
+            hrs = None
+
+        prereqs = []
+        for pr in (c.get("prereqs") or []):
+            pk = re.sub(r"[\s\-._]", "", str(pr or "").upper())
+            if pk and pk != key and pk not in prereqs:
+                prereqs.append(pk)
+
+        cursos_limpios.append({
+            "key": key,
+            "code": code_raw,
+            "name": nombre,
+            "credits": cr,
+            "hours": hrs,
+            "semester": sem,
+            "prereqs": prereqs,
+            "coreqs": [],
+            "relation": "",
+            "sourceIndex": idx,
+        })
+
+    if not cursos_limpios:
+        faltantes.append("Las materias detectadas no tenían un semestre válido (1 a 12) o nombre legible.")
+        return {"estandarizable": False, "faltantes": faltantes, "courses": []}
+
+    if sin_semestre:
+        warnings.append(f"Se omitieron {sin_semestre} fila(s) porque no indicaban un semestre válido.")
+    warnings.insert(0, "Plan convertido automáticamente al formato estándar de Ruta Académica a partir de un PDF no estandarizado.")
+
+    return {
+        "estandarizable": True,
+        "title": str(data.get("title") or "").strip(),
+        "planCode": str(data.get("planCode") or "").strip(),
+        "courses": cursos_limpios,
+        "semestersDetected": True,
+        "warnings": warnings,
+        "format": "ai-standardized",
+        "strict": True,
+    }

@@ -4190,10 +4190,11 @@ window.PlanParser = (() => {
     if (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') return toast('El archivo debe ser un PDF', 'err');
     ui.loading[i] = true; render();
     try {
-      let r;
+      let r, pages = [];
+      const apiBase = (location.hostname==='127.0.0.1'||location.hostname==='localhost') ? 'http://127.0.0.1:5050' : '';
       try {
-        const pages = await PlanParser.extractPages(file);
-        const response = await fetch(((location.hostname==='127.0.0.1'||location.hostname==='localhost')?'http://127.0.0.1:5050':'')+'/api/importar-plan', {
+        pages = await PlanParser.extractPages(file);
+        const response = await fetch(apiBase + '/api/importar-plan', {
           method: 'POST', credentials: 'include',
           headers: {'Content-Type': 'application/json'},
           body: JSON.stringify({pages})
@@ -4203,10 +4204,48 @@ window.PlanParser = (() => {
         r = parsed;
       } catch (pythonError) {
         console.warn('Importador de Python:', pythonError);
-        // Mantener compatibilidad con planes fuera de la plantilla y modo sin servidor.
         r = await readBundledIndustrial(file) || await PlanParser.parsePDF(file);
-        r.warnings = [...(r.warnings || []), 'Python no pudo procesar este formato; se utilizó el lector alternativo del navegador.'];
       }
+
+      // Si el PDF no sigue el formato estandarizado, generar versión estándar o informar qué le falta
+      if (!r || !r.strict || !r.courses?.length) {
+        toast('Formato no estándar detectado. Estandarizando plan de estudios...');
+        const textoPlano = (pages || [])
+          .flatMap(pg => (pg.rows || []).map(row => (row.items || []).map(it => it.str).join(' ')))
+          .join('\n')
+          .trim();
+        let apiKeyGuardada = '';
+        try { apiKeyGuardada = localStorage.getItem('rutaAcademica.geminiKey') || ''; } catch {}
+        const stdResp = await fetch(apiBase + '/api/estandarizar-plan', {
+          method: 'POST', credentials: 'include',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({ texto: textoPlano, nombreArchivo: file.name, apiKey: apiKeyGuardada })
+        });
+        const stdData = await stdResp.json();
+        if (stdResp.ok && stdData.estandarizable && Array.isArray(stdData.courses) && stdData.courses.length) {
+          r = stdData;
+          toast('Plan adaptado al formato estándar de Ruta Académica');
+        } else {
+          ui.loading[i] = false;
+          render();
+          const faltantes = (stdData?.faltantes && stdData.faltantes.length)
+            ? stdData.faltantes
+            : ['El PDF no cumple con el formato estándar (columnas CÓDIGO, ASIGNATURA, REQUISITO, CR, HORAS) y faltan datos para reconstruirlo.'];
+          openModal(`${modalHead('Este PDF no cumple el formato estándar', esc(file.name))}
+            <div class="m-body">
+              <p>No fue posible adaptar automáticamente este documento al estándar del programa. Esto es lo que le hace falta:</p>
+              <ul style="margin:10px 0 14px 18px;line-height:1.55;">
+                ${faltantes.map(f => `<li>${esc(f)}</li>`).join('')}
+              </ul>
+              <p class="muted-p">Puedes corregir el documento, pegar el texto manualmente o crear la malla desde cero.</p>
+            </div>
+            <div class="m-foot">
+              <button class="btn primary" data-action="close">Entendido</button>
+            </div>`);
+          return;
+        }
+      }
+
       ui.loading[i] = false;
       finishParse(i, r, file.name);
     } catch (err) {

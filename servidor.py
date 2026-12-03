@@ -115,7 +115,7 @@ def aplicacion(environ, start_response):
             return [pdf_bytes]
         if metodo == 'GET' and ruta == '/api/perfil':
             return responder(start_response, '200 OK', {'perfil': leer_perfil(uid)}, origin_ok)
-        if metodo != 'POST' or ruta not in ('/api/perfil', '/api/simulacion', '/api/sincronizar', '/api/evaluar', '/api/alternar-materia', '/api/grafo', '/api/chat'):
+        if metodo != 'POST' or ruta not in ('/api/perfil', '/api/simulacion', '/api/sincronizar', '/api/evaluar', '/api/alternar-materia', '/api/grafo', '/api/chat', '/api/estandarizar-plan'):
             return responder(start_response, '404 Not Found', {'error': 'Ruta no encontrada'}, origin_ok)
         datos = recibir_json(environ)
         if ruta == '/api/chat':
@@ -138,6 +138,13 @@ def aplicacion(environ, start_response):
             if accion is not None:
                 guardar_estado(uid, estado_actualizado)
             result = {'ok': True, 'respuesta': respuesta_limpia, 'transcripcion': transcripcion, 'accion': accion, 'state': estado_actualizado if accion is not None else None}
+        elif ruta == '/api/estandarizar-plan':
+            from chatbot_academico import estandarizar_plan_con_ia
+            result = estandarizar_plan_con_ia(
+                texto_pdf=datos.get('texto', ''),
+                nombre_archivo=datos.get('nombreArchivo', ''),
+                api_key=datos.get('apiKey', '')
+            )
         elif ruta == '/api/perfil':
             result = {'perfil': guardar_perfil(uid, datos.get('perfil'))}
         elif ruta == '/api/simulacion':
