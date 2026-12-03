@@ -14,8 +14,23 @@ from autenticacion import (preparar_archivos, registrar, autenticar, crear_sesio
 BASE = Path(__file__).resolve().parent
 MAX_BYTES = 18 * 1024 * 1024
 ALLOWED_ORIGINS = {'http://127.0.0.1:5500', 'http://localhost:5500',
-                   'http://127.0.0.1:5501', 'http://localhost:5501',
+                   'http://127.0.0.1:5051', 'http://127.0.0.1:5501',
+                   'http://localhost:5501',
                    'http://127.0.0.1:5050', 'http://localhost:5050'}
+
+
+def es_origen_permitido(origin, environ):
+    if not origin:
+        return True
+    origin = origin.strip()
+    if origin in ALLOWED_ORIGINS:
+        return True
+    host = (environ.get('HTTP_X_FORWARDED_HOST') or environ.get('HTTP_HOST') or '').strip()
+    if host and origin in {f'https://{host}', f'http://{host}'}:
+        return True
+    if origin.startswith('https://') and origin.endswith('.vercel.app'):
+        return True
+    return False
 
 
 def responder(start_response, status, payload, origin=None, cookie=None):
@@ -23,7 +38,7 @@ def responder(start_response, status, payload, origin=None, cookie=None):
     headers = [('Content-Type', 'application/json; charset=utf-8'),
                ('Content-Length', str(len(contenido))), ('Cache-Control', 'no-store'),
                ('X-Content-Type-Options', 'nosniff')]
-    if origin in ALLOWED_ORIGINS:
+    if origin:
         headers += [('Access-Control-Allow-Origin', origin), ('Vary', 'Origin'),
                     ('Access-Control-Allow-Credentials', 'true'),
                     ('Access-Control-Allow-Methods', 'GET, POST, OPTIONS'),
@@ -51,14 +66,17 @@ def aplicacion(environ, start_response):
     ruta = environ.get('PATH_INFO', '')
     metodo = environ.get('REQUEST_METHOD', 'GET')
     origin = environ.get('HTTP_ORIGIN')
+    origin_ok = origin if (origin and es_origen_permitido(origin, environ)) else None
+
     if metodo == 'OPTIONS':
-        if origin not in ALLOWED_ORIGINS:
+        if not origin_ok:
             return responder(start_response, '403 Forbidden', {'error': 'Origen no permitido'})
-        return responder(start_response, '200 OK', {}, origin)
-    if origin and origin not in ALLOWED_ORIGINS:
+        return responder(start_response, '200 OK', {}, origin_ok)
+    if origin and not origin_ok:
         return responder(start_response, '403 Forbidden', {'error': 'Origen no permitido'})
+
     if metodo == 'GET' and ruta == '/api/salud':
-        return responder(start_response, '200 OK', {'ok': True, 'almacenamiento': 'JSON', 'sin_sql': True}, origin)
+        return responder(start_response, '200 OK', {'ok': True, 'almacenamiento': 'JSON', 'sin_sql': True}, origin_ok)
     try:
         if metodo == 'POST' and ruta in ('/api/auth/registro', '/api/auth/login'):
             datos = recibir_json(environ)
@@ -67,20 +85,20 @@ def aplicacion(environ, start_response):
             else:
                 usuario = autenticar(datos.get('correo'), datos.get('clave'))
             token = crear_sesion(usuario['id'])
-            return responder(start_response, '200 OK', {'ok': True, 'usuario': usuario}, origin, cookie_sesion(token, environ))
+            return responder(start_response, '200 OK', {'ok': True, 'usuario': usuario}, origin_ok, cookie_sesion(token, environ))
         usuario = usuario_actual(environ)
         if not usuario:
-            return responder(start_response, '401 Unauthorized', {'error': 'Iniciá sesión para continuar.'}, origin)
+            return responder(start_response, '401 Unauthorized', {'error': 'Iniciá sesión para continuar.'}, origin_ok)
         uid = usuario['id']
         if metodo == 'GET' and ruta == '/api/auth/me':
-            return responder(start_response, '200 OK', {'usuario': usuario}, origin)
+            return responder(start_response, '200 OK', {'usuario': usuario}, origin_ok)
         if metodo == 'POST' and ruta == '/api/auth/logout':
             cerrar_sesion(environ)
-            return responder(start_response, '200 OK', {'ok': True}, origin, cookie_borrada())
+            return responder(start_response, '200 OK', {'ok': True}, origin_ok, cookie_borrada())
         if metodo == 'GET' and ruta == '/api/bootstrap':
-            return responder(start_response, '200 OK', {'usuario': usuario, 'state': leer_estado(uid), 'perfil': leer_perfil(uid)}, origin)
+            return responder(start_response, '200 OK', {'usuario': usuario, 'state': leer_estado(uid), 'perfil': leer_perfil(uid)}, origin_ok)
         if metodo == 'GET' and ruta == '/api/estado':
-            return responder(start_response, '200 OK', {'state': leer_estado(uid)}, origin)
+            return responder(start_response, '200 OK', {'state': leer_estado(uid)}, origin_ok)
         if metodo == 'GET' and ruta == '/api/exportar-pdf':
             pdf_bytes = generar_pdf_academico(usuario, leer_perfil(uid), leer_estado(uid))
             headers = [
@@ -89,16 +107,16 @@ def aplicacion(environ, start_response):
                 ('Content-Length', str(len(pdf_bytes))),
                 ('X-Content-Type-Options', 'nosniff'),
             ]
-            if origin in ALLOWED_ORIGINS:
-                headers.append(('Access-Control-Allow-Origin', origin))
+            if origin_ok:
+                headers.append(('Access-Control-Allow-Origin', origin_ok))
                 headers.append(('Access-Control-Allow-Credentials', 'true'))
                 headers.append(('Vary', 'Origin'))
             start_response('200 OK', headers)
             return [pdf_bytes]
         if metodo == 'GET' and ruta == '/api/perfil':
-            return responder(start_response, '200 OK', {'perfil': leer_perfil(uid)}, origin)
+            return responder(start_response, '200 OK', {'perfil': leer_perfil(uid)}, origin_ok)
         if metodo != 'POST' or ruta not in ('/api/perfil', '/api/simulacion', '/api/sincronizar', '/api/evaluar', '/api/alternar-materia', '/api/grafo', '/api/chat'):
-            return responder(start_response, '404 Not Found', {'error': 'Ruta no encontrada'}, origin)
+            return responder(start_response, '404 Not Found', {'error': 'Ruta no encontrada'}, origin_ok)
         datos = recibir_json(environ)
         if ruta == '/api/chat':
             estado_actual = leer_estado(uid) or (datos.get('state') if isinstance(datos.get('state'), dict) else {})
@@ -143,11 +161,11 @@ def aplicacion(environ, start_response):
             result = evaluar(datos)
             if ruta == '/api/sincronizar':
                 guardar_estado(uid, datos)
-        return responder(start_response, '200 OK', result, origin)
+        return responder(start_response, '200 OK', result, origin_ok)
     except (ValueError, TypeError, KeyError, json.JSONDecodeError) as exc:
-        return responder(start_response, '400 Bad Request', {'error': str(exc)}, origin)
+        return responder(start_response, '400 Bad Request', {'error': str(exc)}, origin_ok)
     except RuntimeError as exc:
-        return responder(start_response, '502 Bad Gateway', {'error': str(exc)}, origin)
+        return responder(start_response, '502 Bad Gateway', {'error': str(exc)}, origin_ok)
 
 
 def iniciar():
