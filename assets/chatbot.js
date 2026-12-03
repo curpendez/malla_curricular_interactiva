@@ -119,94 +119,104 @@
     } catch {}
   }
 
-  // Reconocimiento de voz nativo (instancia nueva por toque para compatibilidad móvil)
-  const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-  let recognition = null;
+  // Grabación de voz con MediaRecorder (compatible con iOS Safari, Android y escritorio sin bloqueos)
+  let mediaRecorder = null;
+  let mediaStream = null;
+  let audioChunks = [];
   let listening = false;
-  let finalTranscript = '';
+  let maxTimer = null;
 
-  if (!SpeechRec && micBtn) {
+  const soportaAudio = Boolean(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && typeof MediaRecorder !== 'undefined');
+  if (!soportaAudio && micBtn) {
     micBtn.style.display = 'none';
   } else if (micBtn) {
     const setListeningUI = (active) => {
       listening = active;
       micBtn.classList.toggle('listening', active);
-      micBtn.title = active ? 'Detener dictado' : 'Dictar por voz';
-      input.placeholder = active ? 'Escuchando...' : 'Escribe o dicta tu orden...';
+      micBtn.title = active ? 'Detener y enviar audio' : 'Grabar nota de voz';
+      input.placeholder = active ? 'Grabando... toca el micrófono para enviar' : 'Escribe o graba tu orden...';
     };
 
-    const liberarReconocimiento = () => {
-      if (recognition) {
-        recognition.onstart = null;
-        recognition.onresult = null;
-        recognition.onerror = null;
-        recognition.onend = null;
-        try { recognition.abort(); } catch {}
-        recognition = null;
+    const limpiarMicrofono = () => {
+      if (maxTimer) { clearTimeout(maxTimer); maxTimer = null; }
+      if (mediaStream) {
+        mediaStream.getTracks().forEach((t) => { try { t.stop(); } catch {} });
+        mediaStream = null;
       }
+      mediaRecorder = null;
+      setListeningUI(false);
     };
 
-    const iniciarReconocimiento = () => {
-      liberarReconocimiento();
+    const elegirMimeAudio = () => {
+      const opciones = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus'];
+      if (typeof MediaRecorder.isTypeSupported === 'function') {
+        for (const m of opciones) {
+          if (MediaRecorder.isTypeSupported(m)) return m;
+        }
+      }
+      return '';
+    };
+
+    const iniciarGrabacion = async () => {
       if ('speechSynthesis' in window && window.speechSynthesis.speaking) {
         window.speechSynthesis.cancel();
       }
-      finalTranscript = '';
-      const rec = new SpeechRec();
-      rec.lang = 'es-NI';
-      rec.interimResults = true;
-      rec.continuous = false;
-      rec.maxAlternatives = 1;
-      recognition = rec;
-
-      rec.onstart = () => {
-        setListeningUI(true);
-      };
-
-      rec.onresult = (event) => {
-        let interim = '';
-        finalTranscript = '';
-        for (let i = 0; i < event.results.length; i++) {
-          const res = event.results[i];
-          if (res.isFinal) finalTranscript += res[0].transcript;
-          else interim += res[0].transcript;
-        }
-        input.value = (finalTranscript + interim).trim();
-      };
-
-      rec.onerror = (event) => {
-        setListeningUI(false);
-        if (recognition === rec) recognition = null;
-        if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
-          appendMessage('Permite el acceso al micrófono en tu navegador para usar comandos de voz.', 'bot');
-        }
-      };
-
-      rec.onend = () => {
-        const texto = input.value.trim();
-        setListeningUI(false);
-        if (recognition === rec) recognition = null;
-        if (texto && !sending) {
-          if (typeof form.requestSubmit === 'function') form.requestSubmit();
-          else sendBtn.click();
-        }
-      };
-
       try {
-        setListeningUI(true);
-        rec.start();
+        mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
       } catch {
-        setListeningUI(false);
-        recognition = null;
+        appendMessage('Permite el acceso al micrófono en tu navegador para enviar comandos por voz.', 'bot');
+        return;
       }
+
+      audioChunks = [];
+      const mimeElegido = elegirMimeAudio();
+      try {
+        const opts = mimeElegido ? { mimeType: mimeElegido, audioBitsPerSecond: 32000 } : { audioBitsPerSecond: 32000 };
+        mediaRecorder = new MediaRecorder(mediaStream, opts);
+      } catch {
+        mediaRecorder = new MediaRecorder(mediaStream);
+      }
+
+      mediaRecorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) audioChunks.push(ev.data);
+      };
+
+      mediaRecorder.onstop = () => {
+        const mimeFinal = (mediaRecorder && mediaRecorder.mimeType) || mimeElegido || 'audio/mp4';
+        const blob = new Blob(audioChunks, { type: mimeFinal });
+        audioChunks = [];
+        limpiarMicrofono();
+        if (!blob.size || blob.size < 400) return;
+
+        const reader = new FileReader();
+        reader.onloadend = () => {
+          const dataUrl = String(reader.result || '');
+          const base64 = dataUrl.includes(',') ? dataUrl.split(',')[1] : '';
+          if (base64) enviarAlAgente({ text: '', audioBase64: base64, audioMime: mimeFinal });
+        };
+        reader.readAsDataURL(blob);
+      };
+
+      mediaRecorder.onerror = () => {
+        limpiarMicrofono();
+        appendMessage('No se pudo grabar el audio. Intenta de nuevo.', 'bot');
+      };
+
+      mediaRecorder.start();
+      setListeningUI(true);
+      maxTimer = setTimeout(() => {
+        if (mediaRecorder && mediaRecorder.state === 'recording') {
+          try { mediaRecorder.stop(); } catch { limpiarMicrofono(); }
+        }
+      }, 45000);
     };
 
     micBtn.addEventListener('click', () => {
       if (sending) return;
-      if (listening && recognition) {
-        try { recognition.stop(); } catch { liberarReconocimiento(); setListeningUI(false); }
+      if (listening && mediaRecorder && mediaRecorder.state === 'recording') {
+        try { mediaRecorder.stop(); } catch { limpiarMicrofono(); }
       } else {
-        iniciarReconocimiento();
+        iniciarGrabacion();
       }
     });
   }
@@ -257,18 +267,18 @@
     return null;
   }
 
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault();
+  async function enviarAlAgente({ text = '', audioBase64 = '', audioMime = '' }) {
     if (sending) return;
-    const text = input.value.trim();
-    if (!text) return;
+    const cleanText = String(text || '').trim();
+    if (!cleanText && !audioBase64) return;
 
-    input.value = '';
-    appendMessage(text, 'user');
-    const typingEl = appendMessage('Analizando tu malla académica...', 'bot', true);
+    const etiquetaUsuario = cleanText || '🎤 Nota de voz enviada';
+    appendMessage(etiquetaUsuario, 'user');
+    const typingEl = appendMessage(audioBase64 ? 'Escuchando tu audio y analizando tu malla...' : 'Analizando tu malla académica...', 'bot', true);
 
     sending = true;
     sendBtn.disabled = true;
+    if (micBtn) micBtn.disabled = true;
 
     try {
       const response = await fetch(API_CHAT, {
@@ -276,7 +286,9 @@
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          mensaje: text,
+          mensaje: cleanText,
+          audio: audioBase64,
+          audioMime: audioMime,
           historial: history,
           state: getLiveAcademicState(),
           apiKey: keyInput.value.trim()
@@ -327,7 +339,7 @@
             });
         }
       }
-      history.push({ role: 'user', text });
+      history.push({ role: 'user', text: etiquetaUsuario });
       history.push({ role: 'model', text: data.respuesta });
     } catch (err) {
       typingEl.remove();
@@ -335,7 +347,16 @@
     } finally {
       sending = false;
       sendBtn.disabled = false;
+      if (micBtn) micBtn.disabled = false;
       input.focus();
     }
+  }
+
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const text = input.value.trim();
+    if (!text || sending) return;
+    input.value = '';
+    enviarAlAgente({ text });
   });
 })();

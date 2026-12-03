@@ -127,7 +127,9 @@ def aplicacion(environ, start_response):
                 usuario=usuario,
                 perfil=perfil_actual,
                 state=estado_actual,
-                api_key=datos.get('apiKey', '')
+                api_key=datos.get('apiKey', ''),
+                audio_base64=datos.get('audio', ''),
+                audio_mime=datos.get('audioMime', '')
             )
             respuesta_limpia, accion, estado_actualizado = aplicar_accion_academica(estado_actual, respuesta_raw, datos.get('mensaje', ''))
             if accion is not None:

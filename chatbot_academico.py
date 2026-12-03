@@ -201,14 +201,15 @@ def construir_contexto_academico(usuario: dict, perfil: dict, state: dict) -> st
     return "\n".join(lineas)
 
 
-def consultar_chatbot(mensaje_usuario: str, historial: list, usuario: dict, perfil: dict, state: dict, api_key: str = "") -> str:
+def consultar_chatbot(mensaje_usuario: str, historial: list, usuario: dict, perfil: dict, state: dict, api_key: str = "", audio_base64: str = "", audio_mime: str = "") -> str:
     clave = (api_key or GEMINI_API_KEY).strip()
     if not clave:
         raise ValueError("Falta configurar GEMINI_API_KEY en el servidor (o enviarla en la configuración).")
 
     mensaje = str(mensaje_usuario or "").strip()
-    if not mensaje:
-        raise ValueError("El mensaje no puede estar vacío.")
+    audio_b64 = str(audio_base64 or "").strip()
+    if not mensaje and not audio_b64:
+        raise ValueError("El mensaje o el audio no pueden estar vacíos.")
 
     contexto_academico = construir_contexto_academico(usuario, perfil, state)
 
@@ -247,7 +248,14 @@ def consultar_chatbot(mensaje_usuario: str, historial: list, usuario: dict, perf
         texto = str(turno.get("text") or "").strip()
         if texto:
             contents.append({"role": rol, "parts": [{"text": texto}]})
-    contents.append({"role": "user", "parts": [{"text": mensaje}]})
+    user_parts = []
+    if audio_b64:
+        mime_limpio = str(audio_mime or "audio/webm").split(";")[0].strip() or "audio/webm"
+        user_parts.append({"inline_data": {"mime_type": mime_limpio, "data": audio_b64}})
+        user_parts.append({"text": mensaje or "Escucha el audio del estudiante y responde o ejecuta exactamente la acción académica que pide."})
+    else:
+        user_parts.append({"text": mensaje})
+    contents.append({"role": "user", "parts": user_parts})
 
     payload = {
         "system_instruction": {"parts": [{"text": system_instruction}]},
