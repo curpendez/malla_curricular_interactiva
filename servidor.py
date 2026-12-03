@@ -1,6 +1,8 @@
+from calendario import obtener_calendario
 """API local Ruta Académica: almacenamiento exclusivo en JSON, sin SQL."""
 import json
 from pathlib import Path
+from urllib.parse import parse_qs
 from wsgiref.simple_server import make_server
 from academico import evaluar, alternar_cursada
 from grafo_requisitos import crear_grafo, ruta_requisitos
@@ -113,9 +115,14 @@ def aplicacion(environ, start_response):
                 headers.append(('Vary', 'Origin'))
             start_response('200 OK', headers)
             return [pdf_bytes]
+        if metodo == 'GET' and ruta == '/api/calendario':
+            qs = parse_qs(environ.get('QUERY_STRING', ''))
+            fecha_param = (qs.get('fecha') or [None])[0]
+            estado_cal = leer_estado(uid) or {}
+            return responder(start_response, '200 OK', {'ok': True, 'calendario': obtener_calendario(estado_cal, fecha_param)}, origin_ok)
         if metodo == 'GET' and ruta == '/api/perfil':
             return responder(start_response, '200 OK', {'perfil': leer_perfil(uid)}, origin_ok)
-        if metodo != 'POST' or ruta not in ('/api/perfil', '/api/simulacion', '/api/sincronizar', '/api/evaluar', '/api/alternar-materia', '/api/grafo', '/api/chat', '/api/estandarizar-plan'):
+        if metodo != 'POST' or ruta not in ('/api/perfil', '/api/simulacion', '/api/sincronizar', '/api/evaluar', '/api/alternar-materia', '/api/grafo', '/api/chat', '/api/estandarizar-plan', '/api/calendario'):
             return responder(start_response, '404 Not Found', {'error': 'Ruta no encontrada'}, origin_ok)
         datos = recibir_json(environ)
         if ruta == '/api/chat':
@@ -157,6 +164,9 @@ def aplicacion(environ, start_response):
             updated = alternar_cursada(state, key, ci, datos.get('value'))
             guardar_estado(uid, updated)
             result = {'state': updated, 'evaluation': evaluar(updated)}
+        elif ruta == '/api/calendario':
+            estado_cal = datos.get('state') if isinstance(datos.get('state'), dict) else (leer_estado(uid) or {})
+            result = {'ok': True, 'calendario': obtener_calendario(estado_cal, datos.get('fecha'))}
         elif ruta == '/api/grafo':
             state, ci = datos.get('state') or datos, int(datos.get('career', 0))
             if ci not in (0, 1):
