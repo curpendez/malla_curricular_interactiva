@@ -119,7 +119,7 @@
     } catch {}
   }
 
-  // Reconocimiento de voz nativo (Safari, Chrome, Edge)
+  // Reconocimiento de voz nativo (instancia nueva por toque para compatibilidad móvil)
   const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
   let recognition = null;
   let listening = false;
@@ -128,11 +128,6 @@
   if (!SpeechRec && micBtn) {
     micBtn.style.display = 'none';
   } else if (micBtn) {
-    recognition = new SpeechRec();
-    recognition.lang = 'es-NI';
-    recognition.interimResults = true;
-    recognition.continuous = false;
-
     const setListeningUI = (active) => {
       listening = active;
       micBtn.classList.toggle('listening', active);
@@ -140,45 +135,78 @@
       input.placeholder = active ? 'Escuchando...' : 'Escribe o dicta tu orden...';
     };
 
-    recognition.onstart = () => {
-      finalTranscript = '';
-      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
-      setListeningUI(true);
-    };
-
-    recognition.onresult = (event) => {
-      let interim = '';
-      finalTranscript = '';
-      for (let i = 0; i < event.results.length; i++) {
-        const res = event.results[i];
-        if (res.isFinal) finalTranscript += res[0].transcript;
-        else interim += res[0].transcript;
-      }
-      input.value = (finalTranscript + interim).trim();
-    };
-
-    recognition.onerror = (event) => {
-      setListeningUI(false);
-      if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
-        appendMessage('Permite el acceso al micrófono en tu navegador para usar comandos de voz.', 'bot');
+    const liberarReconocimiento = () => {
+      if (recognition) {
+        recognition.onstart = null;
+        recognition.onresult = null;
+        recognition.onerror = null;
+        recognition.onend = null;
+        try { recognition.abort(); } catch {}
+        recognition = null;
       }
     };
 
-    recognition.onend = () => {
-      const texto = input.value.trim();
-      setListeningUI(false);
-      if (texto && !sending) {
-        if (typeof form.requestSubmit === 'function') form.requestSubmit();
-        else sendBtn.click();
+    const iniciarReconocimiento = () => {
+      liberarReconocimiento();
+      if ('speechSynthesis' in window && window.speechSynthesis.speaking) {
+        window.speechSynthesis.cancel();
+      }
+      finalTranscript = '';
+      const rec = new SpeechRec();
+      rec.lang = 'es-NI';
+      rec.interimResults = true;
+      rec.continuous = false;
+      rec.maxAlternatives = 1;
+      recognition = rec;
+
+      rec.onstart = () => {
+        setListeningUI(true);
+      };
+
+      rec.onresult = (event) => {
+        let interim = '';
+        finalTranscript = '';
+        for (let i = 0; i < event.results.length; i++) {
+          const res = event.results[i];
+          if (res.isFinal) finalTranscript += res[0].transcript;
+          else interim += res[0].transcript;
+        }
+        input.value = (finalTranscript + interim).trim();
+      };
+
+      rec.onerror = (event) => {
+        setListeningUI(false);
+        if (recognition === rec) recognition = null;
+        if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+          appendMessage('Permite el acceso al micrófono en tu navegador para usar comandos de voz.', 'bot');
+        }
+      };
+
+      rec.onend = () => {
+        const texto = input.value.trim();
+        setListeningUI(false);
+        if (recognition === rec) recognition = null;
+        if (texto && !sending) {
+          if (typeof form.requestSubmit === 'function') form.requestSubmit();
+          else sendBtn.click();
+        }
+      };
+
+      try {
+        setListeningUI(true);
+        rec.start();
+      } catch {
+        setListeningUI(false);
+        recognition = null;
       }
     };
 
     micBtn.addEventListener('click', () => {
       if (sending) return;
-      if (listening) {
-        try { recognition.stop(); } catch {}
+      if (listening && recognition) {
+        try { recognition.stop(); } catch { liberarReconocimiento(); setListeningUI(false); }
       } else {
-        try { recognition.start(); } catch {}
+        iniciarReconocimiento();
       }
     });
   }
