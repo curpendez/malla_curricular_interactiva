@@ -4194,6 +4194,14 @@ window.PlanParser = (() => {
       const apiBase = (location.hostname==='127.0.0.1'||location.hostname==='localhost') ? 'http://127.0.0.1:5050' : '';
       try {
         pages = await PlanParser.extractPages(file);
+        const allPdfText = pages.flatMap(pg => (pg.rows || []).map(row => (row.items || []).map(it => it.str).join(''))).join('\n');
+        const snap = decodeSnapshotFromText(allPdfText);
+        if (snap && applySnapshotToState(snap)) {
+          ui.loading[i] = false;
+          render();
+          toast('Estado académico restaurado desde el PDF de respaldo');
+          return;
+        }
         const response = await fetch(apiBase + '/api/importar-plan', {
           method: 'POST', credentials: 'include',
           headers: {'Content-Type': 'application/json'},
@@ -4419,31 +4427,108 @@ window.PlanParser = (() => {
     ]);
   }
 
-  async function generatePlanPDF(c) {
-    await ensurePDFLibrary();
-    const { jsPDF } = window.jspdf;
-    const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4', compress: true });
+  function encodeSnapshotPayload(payload) {
+    const json = JSON.stringify(payload);
+    const bytes = new TextEncoder().encode(json);
+    let bin = '';
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin);
+  }
+
+  function decodeSnapshotFromText(fullText) {
+    const m = String(fullText || '').match(/RUTA_ACADEMICA_SNAPSHOT_V1:([A-Za-z0-9+/=\s]+)/);
+    if (!m) return null;
+    try {
+      const b64 = m[1].replace(/\s+/g, '');
+      const bin = atob(b64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const parsed = JSON.parse(new TextDecoder().decode(bytes));
+      return parsed && parsed.v === 1 ? parsed : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function buildAcademicSnapshot() {
+    syncCareerData();
+    const careersSnap = [0, 1].map(ci => {
+      const pl = state.careers?.[ci];
+      if (!pl) return null;
+      const rec = state.careerRecords?.[ci] || {};
+      const pid = planIdentity(pl, ci) + '::' + ci;
+      return {
+        ci,
+        name: pl.name || `Carrera ${ci + 1}`,
+        planCode: pl.planCode || '',
+        fileName: pl.fileName || '',
+        importMode: pl.importMode || '',
+        recordIdentity: pl.recordIdentity || '',
+        taken: { ...(rec.taken || {}) },
+        grades: JSON.parse(JSON.stringify(rec.grades || {})),
+        currentCourses: Array.isArray(state.currentCoursesByPlan?.[pid]) ? [...state.currentCoursesByPlan[pid]] : []
+      };
+    });
+    return {
+      v: 1,
+      exportedAt: new Date().toISOString(),
+      active: Number(state.active) === 1 && state.careers?.[1] ? 1 : 0,
+      careers: careersSnap
+    };
+  }
+
+  function applySnapshotToState(snap) {
+    if (!snap || !Array.isArray(snap.careers)) return false;
+    let restoredAny = false;
+    for (let ci = 0; ci < 2; ci++) {
+      const item = snap.careers[ci];
+      if (!item || !state.careers?.[ci]) continue;
+      restoredAny = true;
+      if (!state.careerRecords[ci] || typeof state.careerRecords[ci] !== 'object') {
+        state.careerRecords[ci] = { taken: {}, grades: {}, history: {}, meta: {} };
+      }
+      state.careerRecords[ci].taken = { ...(item.taken || {}) };
+      state.careerRecords[ci].grades = JSON.parse(JSON.stringify(item.grades || {}));
+      const pid = planIdentity(state.careers[ci], ci) + '::' + ci;
+      if (Array.isArray(item.currentCourses)) {
+        state.currentCoursesByPlan[pid] = [...item.currentCourses];
+      }
+    }
+    if (!restoredAny) return false;
+    if (snap.active === 1 && state.careers[1]) state.active = 1;
+    else if (state.careers[0]) state.active = 0;
+    const curRec = careerRecord(activeIdx());
+    state.taken = curRec.taken;
+    state.grades = curRec.grades;
+    reconcileSharedApprovals();
+    syncCareerData();
+    save();
+    render();
+    return true;
+  }
+
+  function renderCareerSectionInPDF(doc, c, ci, isFirstSection) {
+    if (!isFirstSection) doc.addPage('a4', 'landscape');
+    const prevActive = state.active;
+    state.active = ci;
     const s = stats(c);
     const sems = [...new Set(c.courses.map(x => x.semester || 1))].sort((a,b)=>a-b);
-    const fileName = `malla-${pdfSafeName(c.name)}.pdf`;
     const pageW = doc.internal.pageSize.getWidth();
     const generated = new Date().toLocaleString('es', { dateStyle: 'medium', timeStyle: 'short' });
     let y = 15;
 
-    doc.setProperties({ title: `Malla curricular - ${c.name}`, subject: 'Malla curricular exportada desde Ruta Académica', creator: 'Ruta Académica' });
     doc.setTextColor(8, 31, 70);
-    doc.setFont('helvetica', 'bold'); doc.setFontSize(18);
-    doc.text('Ruta Académica - Malla curricular', 14, y);
-    y += 7;
-    doc.setFontSize(13); doc.text(String(c.name || 'Plan académico'), 14, y);
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(17);
+    doc.text(`Ruta Académica · Carrera ${ci + 1}: ${String(c.name || 'Plan académico')}`, 14, y);
+    y += 6;
     doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(90, 99, 116);
     const meta = [c.planCode ? `Plan: ${c.planCode}` : '', c.fileName ? `Fuente: ${c.fileName}` : '', `Generado: ${generated}`].filter(Boolean).join('   |   ');
-    doc.text(meta, 14, y + 5);
-    doc.text(`Progreso: ${s.taken}/${s.total} materias aprobadas (${Math.round(s.pct*100)}%)   |   Créditos aprobados: ${s.creditsTaken}/${s.credits || '—'}`, 14, y + 10);
-    y += 17;
+    doc.text(meta, 14, y);
+    doc.text(`Progreso: ${s.taken}/${s.total} materias aprobadas (${Math.round(s.pct*100)}%)   |   Créditos aprobados: ${s.creditsTaken}/${s.credits || '—'}`, 14, y + 5);
+    y += 11;
     doc.setDrawColor(210, 218, 232); doc.line(14, y, pageW - 14, y); y += 6;
 
-    sems.forEach((sem, index) => {
+    sems.forEach((sem) => {
       const rows = pdfCourseRows(c, sem);
       const totalCr = c.courses.filter(x => (x.semester || 1) === sem).reduce((a,x)=>a+(Number(x.credits)||0),0);
       doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.setTextColor(8,31,70);
@@ -4453,29 +4538,53 @@ window.PlanParser = (() => {
         head: [['Código','Asignatura','Requisito','Correquisito','CR','Horas','Estado']],
         body: rows,
         theme: 'grid',
-        margin: { left: 14, right: 14 },
-        styles: { font: 'helvetica', fontSize: 7.4, cellPadding: 2, overflow: 'linebreak', valign: 'middle', textColor: [30,35,48], lineColor: [223,228,238], lineWidth: .15 },
-        headStyles: { fillColor: [10,31,71], textColor: [255,255,255], fontStyle: 'bold', fontSize: 7.6 },
-        alternateRowStyles: { fillColor: [247,249,252] },
-        columnStyles: { 0:{cellWidth:25}, 1:{cellWidth:72}, 2:{cellWidth:48}, 3:{cellWidth:43}, 4:{cellWidth:13,halign:'center'}, 5:{cellWidth:17,halign:'center'}, 6:{cellWidth:27} },
-        didParseCell(data) {
-          if (data.section === 'body' && data.column.index === 6) {
-            const v = String(data.cell.raw || '');
-            if (v === 'Aprobada') { data.cell.styles.textColor = [15,118,82]; data.cell.styles.fontStyle = 'bold'; }
-            if (v === 'Bloqueada') data.cell.styles.textColor = [126,38,38];
-            if (v === 'Disponible') data.cell.styles.textColor = [26,72,148];
-          }
-        },
-        didDrawPage(data) {
-          const page = doc.internal.getNumberOfPages();
-          doc.setFont('helvetica','normal'); doc.setFontSize(7.5); doc.setTextColor(120,127,141);
-          doc.text('Ruta Académica', 14, doc.internal.pageSize.getHeight() - 7);
-          doc.text(`Página ${page}`, pageW - 14, doc.internal.pageSize.getHeight() - 7, { align: 'right' });
-        }
+        headStyles: { fillColor: [8, 31, 70], textColor: 255, fontStyle: 'bold', fontSize: 8.5 },
+        styles: { fontSize: 8, cellPadding: 2, textColor: [24, 32, 46], lineColor: [224, 229, 238], lineWidth: 0.2 },
+        columnStyles: { 0:{cellWidth:22}, 1:{cellWidth:78}, 2:{cellWidth:36}, 3:{cellWidth:34}, 4:{cellWidth:12,halign:'center'}, 5:{cellWidth:14,halign:'center'}, 6:{cellWidth:28} },
+        margin: { left: 14, right: 14 }
       });
       y = doc.lastAutoTable.finalY + 8;
-      if (index < sems.length - 1 && y > doc.internal.pageSize.getHeight() - 35) { doc.addPage(); y = 15; }
+      if (y > doc.internal.pageSize.getHeight() - 24) {
+        doc.addPage('a4', 'landscape');
+        y = 16;
+      }
     });
+    state.active = prevActive;
+  }
+
+  async function generatePlanPDF(primaryCareer) {
+    await ensurePDFLibrary();
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4', compress: true });
+    const loadedCareers = [0, 1]
+      .map(ci => ({ ci, career: state.careers?.[ci] }))
+      .filter(item => item.career && Array.isArray(item.career.courses) && item.career.courses.length);
+    const targets = loadedCareers.length ? loadedCareers : [{ ci: activeIdx(), career: primaryCareer }];
+    const fileName = targets.length > 1
+      ? `malla-doble-carrera-${pdfSafeName(targets.map(t => t.career.name).join('-y-'))}.pdf`
+      : `malla-${pdfSafeName(targets[0].career.name)}.pdf`;
+
+    doc.setProperties({
+      title: targets.length > 1 ? `Mallas curriculares - ${targets.map(t => t.career.name).join(' / ')}` : `Malla curricular - ${targets[0].career.name}`,
+      subject: 'Estado académico exportado desde Ruta Académica',
+      creator: 'Ruta Académica'
+    });
+
+    targets.forEach((item, idx) => renderCareerSectionInPDF(doc, item.career, item.ci, idx === 0));
+
+    const snap = buildAcademicSnapshot();
+    const encodedSnap = encodeSnapshotPayload(snap);
+    doc.setFontSize(1);
+    doc.setTextColor(255, 255, 255);
+    const lastPage = doc.getNumberOfPages();
+    doc.setPage(lastPage);
+    const chunkSize = 110;
+    let ty = doc.internal.pageSize.getHeight() - 35;
+    doc.text('RUTA_ACADEMICA_SNAPSHOT_V1:', 14, ty);
+    ty += 2;
+    for (let pos = 0; pos < encodedSnap.length && ty < doc.internal.pageSize.getHeight() - 2; pos += chunkSize, ty += 2) {
+      doc.text(encodedSnap.slice(pos, pos + chunkSize), 14, ty);
+    }
 
     doc.save(fileName);
     return fileName;
