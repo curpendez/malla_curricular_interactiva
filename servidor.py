@@ -131,10 +131,13 @@ def aplicacion(environ, start_response):
                 audio_base64=datos.get('audio', ''),
                 audio_mime=datos.get('audioMime', '')
             )
-            respuesta_limpia, accion, estado_actualizado = aplicar_accion_academica(estado_actual, respuesta_raw, datos.get('mensaje', ''))
+            from chatbot_academico import extraer_transcripcion
+            respuesta_sin_tr, transcripcion = extraer_transcripcion(respuesta_raw)
+            mensaje_efectivo = transcripcion or datos.get('mensaje', '')
+            respuesta_limpia, accion, estado_actualizado = aplicar_accion_academica(estado_actual, respuesta_sin_tr, mensaje_efectivo)
             if accion is not None:
                 guardar_estado(uid, estado_actualizado)
-            result = {'ok': True, 'respuesta': respuesta_limpia, 'accion': accion, 'state': estado_actualizado if accion is not None else None}
+            result = {'ok': True, 'respuesta': respuesta_limpia, 'transcripcion': transcripcion, 'accion': accion, 'state': estado_actualizado if accion is not None else None}
         elif ruta == '/api/perfil':
             result = {'perfil': guardar_perfil(uid, datos.get('perfil'))}
         elif ruta == '/api/simulacion':

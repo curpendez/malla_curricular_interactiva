@@ -252,7 +252,14 @@ def consultar_chatbot(mensaje_usuario: str, historial: list, usuario: dict, perf
     if audio_b64:
         mime_limpio = str(audio_mime or "audio/webm").split(";")[0].strip() or "audio/webm"
         user_parts.append({"inline_data": {"mime_type": mime_limpio, "data": audio_b64}})
-        user_parts.append({"text": mensaje or "Escucha el audio del estudiante y responde o ejecuta exactamente la acción académica que pide."})
+        user_parts.append({
+            "text": (
+                mensaje
+                or "Escucha el audio del estudiante. Primero escribe en una sola línea exacta la transcripción literal "
+                   "de lo que dijo usando este formato: [[TRANSCRIPCION: texto exacto que dijo el estudiante]] "
+                   "y en la siguiente línea responde o ejecuta exactamente la acción académica que pide."
+            )
+        })
     else:
         user_parts.append({"text": mensaje})
     contents.append({"role": "user", "parts": user_parts})
@@ -548,6 +555,18 @@ def _ejecutar_una_accion(state: dict, payload: dict):
         return (res, None) if len(res) > 1 else (None, None)
 
     return None, None
+
+
+def extraer_transcripcion(respuesta_cruda: str):
+    """Extrae [[TRANSCRIPCION: ...]] si existe y devuelve (respuesta_sin_etiqueta, transcripcion)."""
+    if not respuesta_cruda:
+        return "", ""
+    m = re.search(r"\[\[TRANSCRIPCION:\s*(.*?)\s*\]\]", respuesta_cruda, flags=re.DOTALL)
+    if not m:
+        return respuesta_cruda, ""
+    transcripcion = " ".join(m.group(1).strip().split())
+    limpio = (respuesta_cruda[:m.start()] + respuesta_cruda[m.end():]).strip()
+    return limpio, transcripcion
 
 
 def aplicar_accion_academica(state: dict, respuesta_cruda: str, mensaje_usuario: str = ""):

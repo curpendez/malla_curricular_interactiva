@@ -272,8 +272,8 @@
     const cleanText = String(text || '').trim();
     if (!cleanText && !audioBase64) return;
 
-    const etiquetaUsuario = cleanText || '🎤 Nota de voz enviada';
-    appendMessage(etiquetaUsuario, 'user');
+    const etiquetaUsuario = cleanText || '🎤 Transcribiendo audio...';
+    const userMsgEl = appendMessage(etiquetaUsuario, 'user');
     const typingEl = appendMessage(audioBase64 ? 'Escuchando tu audio y analizando tu malla...' : 'Analizando tu malla académica...', 'bot', true);
 
     sending = true;
@@ -310,6 +310,10 @@
           window.RutaBootstrapState = data.state;
         } catch {}
       }
+      const textoUsuarioFinal = (data.transcripcion && String(data.transcripcion).trim()) || cleanText || '🎤 Nota de voz enviada';
+      if (audioBase64 && userMsgEl) {
+        userMsgEl.textContent = data.transcripcion ? `🎤 ${String(data.transcripcion).trim()}` : '🎤 Nota de voz enviada';
+      }
       appendMessage(data.respuesta, 'bot');
       speakBotReply(data.respuesta);
       const listaAcc = data.accion?.tipo === 'lote' ? (data.accion.acciones || []) : (data.accion ? [data.accion] : []);
@@ -339,7 +343,7 @@
             });
         }
       }
-      history.push({ role: 'user', text: etiquetaUsuario });
+      history.push({ role: 'user', text: textoUsuarioFinal });
       history.push({ role: 'model', text: data.respuesta });
     } catch (err) {
       typingEl.remove();
