@@ -1287,10 +1287,22 @@ window.PlanParser = (() => {
     return equivalentCourseRefs(k, ci).some(ref => ref.ci !== ci &&
       (!!careerRecord(ref.ci).taken[ref.course.key] || historyMarksApproved(careerRecord(ref.ci), ref.course.key)));
   }
+  function missingPrereqsForCourse(key, ci = activeIdx()) {
+    const career = state.careers?.[ci];
+    const course = findCourse(key, career);
+    const prereqs = Array.isArray(course?.prereqs) ? course.prereqs : [];
+    return prereqs.filter(reqKey => !isTaken(reqKey, ci));
+  }
+
   function setTakenAcrossPlans(key, value, ci = activeIdx()) {
+    if (value) {
+      const missing = missingPrereqsForCourse(key, ci);
+      if (missing.length) return false;
+    }
     const refs = equivalentCourseRefs(key, ci);
     const targets = refs.length ? refs : [{ ci, course: { key } }];
     targets.forEach(ref => {
+      if (value && missingPrereqsForCourse(ref.course.key, ref.ci).length) return;
       const taken = careerRecord(ref.ci).taken;
       if (value) {
         taken[ref.course.key] = true;
@@ -1299,6 +1311,7 @@ window.PlanParser = (() => {
         if (Array.isArray(current)) state.currentCoursesByPlan[planId] = current.filter(k => k !== ref.course.key);
       } else delete taken[ref.course.key];
     });
+    return true;
   }
   window.aplicarEstadoChatbot = (nuevoEstado, accion = null) => {
     if (!nuevoEstado || typeof nuevoEstado !== 'object') return false;
@@ -4124,9 +4137,15 @@ window.PlanParser = (() => {
     const beforeAvailable = c && !wasTaken ? availableSet(c) : new Set();
     ui.recentUnlocks = [];
     ui.unlockSource = null;
+    if (!wasTaken) {
+      const missing = missingPrereqsForCourse(key, ci);
+      if (missing.length) {
+        toast('Bloqueada: ' + (course?.code || key) + ' requiere aprobar primero ' + missing.join(', '), 'err');
+        return;
+      }
+    }
     setTakenAcrossPlans(key, !wasTaken, ci);
     if (!wasTaken) {
-      if (course?.prereqs.some(p => !isTaken(p, ci))) toast('Ojo: ' + course.code + ' tiene requisitos que no has marcado', 'err');
       if (c) {
         const unlocked = newlyUnlocked(c, beforeAvailable, [key]);
         ui.recentUnlocks = unlocked.map(x => x.key);
@@ -4171,7 +4190,17 @@ window.PlanParser = (() => {
 
     ui.recentUnlocks = [];
     ui.unlockSource = null;
-    all.forEach(x => setTakenAcrossPlans(x.key, !allDone, activeIdx()));
+    const skipped = [];
+    all.forEach(x => {
+      if (!allDone && missingPrereqsForCourse(x.key, activeIdx()).length) {
+        skipped.push(x.code || x.key);
+        return;
+      }
+      setTakenAcrossPlans(x.key, !allDone, activeIdx());
+    });
+    if (!allDone && skipped.length) {
+      toast('Omitidas por requisitos pendientes: ' + skipped.join(', '), 'err');
+    }
 
     if (!allDone) {
       ui.recentUnlocks = newlyUnlocked(c, beforeAvailable, changedKeys).map(x => x.key);
