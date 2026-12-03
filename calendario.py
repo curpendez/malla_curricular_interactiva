@@ -1,4 +1,3 @@
-from calendario import obtener_calendario
 from urllib.parse import parse_qs
 
 from datetime import datetime, timedelta
