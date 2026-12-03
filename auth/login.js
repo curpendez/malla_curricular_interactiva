@@ -53,7 +53,7 @@
     const clave = $('clave').value;
     if (!emailValido(correo)) return mostrarMensaje('Introduce tu correo institucional completo, terminado en @uamv.edu.ni.');
     if (!clave) return mostrarMensaje('Introduce tu contraseña.');
-    if (registro && (clave.length < 10 || clave.length > 128)) return mostrarMensaje('Tu contraseña debe tener entre 10 y 128 caracteres.');
+    if (registro && (clave.length < 6 || clave.length > 128)) return mostrarMensaje('Tu contraseña debe tener entre 6 y 128 caracteres.');
     const payload = {correo, clave};
     if (registro) payload.nombre = $('nombre').value.trim();
     if (registro && payload.nombre.length < 2) return mostrarMensaje('Escribe tu nombre completo.');

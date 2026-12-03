@@ -129,8 +129,8 @@ def validar_registro(nombre, correo, clave):
         raise ValueError('El nombre debe tener entre 2 y 80 caracteres.')
     if len(correo) > 254 or not re.fullmatch(r'[^\s@]+@uamv\.edu\.ni', correo):
         raise ValueError('Utilizá un correo institucional @uamv.edu.ni válido.')
-    if not isinstance(clave, str) or not 10 <= len(clave) <= 128:
-        raise ValueError('La contraseña debe tener entre 10 y 128 caracteres.')
+    if not isinstance(clave, str) or not 6 <= len(clave) <= 128:
+        raise ValueError('La contraseña debe tener entre 6 y 128 caracteres.')
     return nombre, correo
 
 

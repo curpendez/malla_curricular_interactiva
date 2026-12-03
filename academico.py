@@ -126,8 +126,62 @@ def nota(partials, history=None):
             'fromHistory': from_history, 'history': history}
 
 
+def _historial_aprobado(item):
+    if not isinstance(item, dict) or item.get('grade') is None:
+        return False
+    try:
+        grade = float(item['grade'])
+    except (TypeError, ValueError):
+        return False
+    cond = str(item.get('condition') or '').upper()
+    return grade >= APROBACION and cond in ('APR', 'CNV', 'APROBADA')
+
+
+def _tiene_parciales(partials):
+    return isinstance(partials, list) and any(v not in (None, '') for v in partials)
+
+
+def sincronizar_compartidas(state, records):
+    plans = _planes(state)
+    if not plans[0] or not plans[1]:
+        return
+    for course in cursos(state, 0):
+        key0 = course.get('key')
+        if not key0:
+            continue
+        refs = equivalencias(state, key0, 0)
+        if len(refs) != 2:
+            continue
+        (ci_a, c_a), (ci_b, c_b) = refs
+        ka, kb = c_a.get('key'), c_b.get('key')
+        rec_a, rec_b = records[ci_a], records[ci_b]
+
+        # 1. Sincronizar notas de historial (PDF)
+        ha, hb = rec_a['history'].get(ka), rec_b['history'].get(kb)
+        if ha and not hb:
+            cond = 'CNV' if _historial_aprobado(ha) else ha.get('condition')
+            rec_b['history'][kb] = {**ha, 'condition': cond, 'convalidation': {'plan': _identidad(plans[ci_a], ci_a), 'key': ka, 'originalCondition': ha.get('condition')}}
+        elif hb and not ha:
+            cond = 'CNV' if _historial_aprobado(hb) else hb.get('condition')
+            rec_a['history'][ka] = {**hb, 'condition': cond, 'convalidation': {'plan': _identidad(plans[ci_b], ci_b), 'key': kb, 'originalCondition': hb.get('condition')}}
+
+        # 2. Sincronizar notas parciales
+        ga, gb = rec_a['grades'].get(ka), rec_b['grades'].get(kb)
+        if _tiene_parciales(ga) and not _tiene_parciales(gb):
+            rec_b['grades'][kb] = list(ga)
+        elif _tiene_parciales(gb) and not _tiene_parciales(ga):
+            rec_a['grades'][ka] = list(gb)
+
+        # 3. Sincronizar estado de aprobación
+        aprobada = bool(rec_a['taken'].get(ka) or rec_b['taken'].get(kb) or _historial_aprobado(rec_a['history'].get(ka)) or _historial_aprobado(rec_b['history'].get(kb)))
+        if aprobada:
+            rec_a['taken'][ka] = True
+            rec_b['taken'][kb] = True
+
+
 def evaluar(state):
     records = registros(state)
+    sincronizar_compartidas(state, records)
     statuses, grades, recommendations, statistics = {}, {}, {}, {}
     current = state.get('currentCoursesByPlan') or {}
     for ci, plan in enumerate(_planes(state)):

@@ -1194,11 +1194,44 @@ window.PlanParser = (() => {
     return !!item && Number(item.grade) >= PASS_GRADE &&
       ['APR','CNV','APROBADA'].includes(String(item.condition || '').toUpperCase());
   }
+  function hasAnyPartialGrade(record, key) {
+    return Array.isArray(record?.grades?.[key]) && record.grades[key].some(v => v != null && v !== '');
+  }
   function reconcileSharedApprovals() {
     if (!state.careers[0] || !state.careers[1]) return;
     for (const course of state.careers[0].courses) {
       const refs = equivalentCourseRefs(course.key, 0);
       if (refs.length !== 2) continue;
+      const [refA, refB] = refs;
+      const recA = careerRecord(refA.ci), recB = careerRecord(refB.ci);
+      const keyA = refA.course.key, keyB = refB.course.key;
+
+      // Sincronizar historial (notas importadas del PDF) en ambos sentidos
+      const histA = recA.history[keyA], histB = recB.history[keyB];
+      if (histA && !histB) {
+        const isAppr = historyMarksApproved(recA, keyA);
+        recB.history[keyB] = {
+          ...histA,
+          credits: cr(refB.course) || histA.credits,
+          condition: isAppr ? 'CNV' : histA.condition,
+          convalidation: { plan: planIdentity(state.careers[refA.ci], refA.ci), key: keyA, originalCondition: histA.condition }
+        };
+      } else if (histB && !histA) {
+        const isAppr = historyMarksApproved(recB, keyB);
+        recA.history[keyA] = {
+          ...histB,
+          credits: cr(refA.course) || histB.credits,
+          condition: isAppr ? 'CNV' : histB.condition,
+          convalidation: { plan: planIdentity(state.careers[refB.ci], refB.ci), key: keyB, originalCondition: histB.condition }
+        };
+      }
+
+      // Sincronizar notas parciales en ambos sentidos
+      const hasGA = hasAnyPartialGrade(recA, keyA), hasGB = hasAnyPartialGrade(recB, keyB);
+      if (hasGA && !hasGB) recB.grades[keyB] = [...recA.grades[keyA]];
+      else if (hasGB && !hasGA) recA.grades[keyA] = [...recB.grades[keyB]];
+
+      // Sincronizar estado de aprobación
       const approved = refs.some(ref => !!careerRecord(ref.ci).taken[ref.course.key] ||
         historyMarksApproved(careerRecord(ref.ci), ref.course.key));
       if (!approved) continue;
@@ -1213,7 +1246,8 @@ window.PlanParser = (() => {
   }
   function isTaken(k, ci = activeIdx()) {
     if (careerRecord(ci).taken[k] || historyMarksApproved(careerRecord(ci), k)) return true;
-    return equivalentCourseRefs(k, ci).some(ref => ref.ci !== ci && !!careerRecord(ref.ci).taken[ref.course.key]);
+    return equivalentCourseRefs(k, ci).some(ref => ref.ci !== ci &&
+      (!!careerRecord(ref.ci).taken[ref.course.key] || historyMarksApproved(careerRecord(ref.ci), ref.course.key)));
   }
   function setTakenAcrossPlans(key, value, ci = activeIdx()) {
     const refs = equivalentCourseRefs(key, ci);
@@ -2862,8 +2896,8 @@ window.PlanParser = (() => {
         imported++;
       }
       const entry=record.history[key];
-      if(!state.careers[other]||!approvedHistory(entry)||entry.convalidation)continue;
-      const match=equivalentCourseRefs(key,target,{uniqueName:true}).find(ref=>ref.ci===other)?.course;
+      if(!state.careers[other]||!entry||entry.convalidation)continue;
+      const match=equivalentCourseRefs(key,target).find(ref=>ref.ci===other)?.course;
       if(!match)continue;
       // Si dos materias distintas apuntan a la misma, conservar la libreta de destino.
       transfers.set(match.key,transfers.has(match.key)?null:{key,entry,course:match});
@@ -2875,13 +2909,21 @@ window.PlanParser = (() => {
         if(!transfer||hasThreePartials(destination,key))continue;
         const previous=destination.history[key];
         const origin=previous?.convalidation;
-        if(previous&&(!replace||origin?.plan!==originPlan||origin?.key!==transfer.key))continue;
+        if(previous&&!replace&&!origin)continue;
         const {entry,course}=transfer;
+        const isAppr=approvedHistory(entry);
         destination.history[key]={
-          ...entry,credits:cr(course)||entry.credits,condition:'CNV',
+          ...entry,credits:cr(course)||entry.credits,condition:isAppr?'CNV':entry.condition,
           convalidation:{plan:originPlan,key:transfer.key,originalCondition:entry.condition}
         };
-        destination.taken[key]=true;
+        if(isAppr){
+          destination.taken[key]=true;
+          const destPlanId=planIdentity(state.careers[other],other)+'::'+other;
+          const destCurrent=state.currentCoursesByPlan?.[destPlanId];
+          if(Array.isArray(destCurrent))state.currentCoursesByPlan[destPlanId]=destCurrent.filter(k=>k!==key);
+        } else {
+          delete destination.taken[key];
+        }
         convalidated++;
       }
     }
@@ -2891,7 +2933,7 @@ window.PlanParser = (() => {
     const untouched=(record.unmappedHistory||[]).filter(r=>!report.rows.some(next=>keyFor(next)===keyFor(r)));
     record.unmappedHistory=[...untouched,...extras].map(r=>({name:r.name,credits:r.credits,grade:r.grade,period:r.period,condition:r.condition}));
     if(!imported&&!convalidated&&!extras.length){return toast('No se importaron nuevas notas. Revisa la opción de actualizar registros existentes.','err');}
-    ui.historyImport=null;closeModal();state.active=target;syncCareerData();ui.gradeSem='all';ui.gradeSearch='';render();
+    ui.historyImport=null;closeModal();state.active=target;reconcileSharedApprovals();syncCareerData();ui.gradeSem='all';ui.gradeSearch='';render();
     toast(`${imported} registros importados · ${approved} aprobadas en el plan del PDF${convalidated?` · ${convalidated} CNV en ${state.careers[other].name}`:''}${ignored?` · ${ignored} registros existentes conservados`:''}`);
   }
 
