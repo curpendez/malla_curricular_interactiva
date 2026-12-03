@@ -81,13 +81,16 @@ def aplicacion(environ, start_response):
         return responder(start_response, '200 OK', {'ok': True, 'almacenamiento': 'JSON', 'sin_sql': True}, origin_ok)
     try:
         if metodo == 'POST' and ruta in ('/api/auth/registro', '/api/auth/login'):
-            datos = recibir_json(environ)
-            if ruta.endswith('registro'):
-                usuario = registrar(datos.get('nombre'), datos.get('correo'), datos.get('clave'))
-            else:
-                usuario = autenticar(datos.get('correo'), datos.get('clave'))
-            token = crear_sesion(usuario['id'])
-            return responder(start_response, '200 OK', {'ok': True, 'usuario': usuario}, origin_ok, cookie_sesion(token, environ))
+            try:
+                datos = recibir_json(environ)
+                if ruta.endswith('registro'):
+                    usuario = registrar(datos.get('nombre'), datos.get('correo'), datos.get('clave'))
+                else:
+                    usuario = autenticar(datos.get('correo'), datos.get('clave'))
+                token = crear_sesion(usuario['id'])
+                return responder(start_response, '200 OK', {'ok': True, 'usuario': usuario}, origin_ok, cookie_sesion(token, environ))
+            except ValueError as exc:
+                return responder(start_response, '400 Bad Request', {'error': str(exc)}, origin_ok)
         usuario = usuario_actual(environ)
         if not usuario:
             return responder(start_response, '401 Unauthorized', {'error': 'Iniciá sesión para continuar.'}, origin_ok)
