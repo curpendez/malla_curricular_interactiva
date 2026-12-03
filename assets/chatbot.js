@@ -10,6 +10,30 @@
   let showKeyBar = false;
   let sending = false;
 
+  // Estilos para reconocimiento de voz y síntesis opcional
+  const voiceStyle = document.createElement('style');
+  voiceStyle.textContent = `
+    .ra-chat-mic {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 38px; height: 38px; flex: 0 0 38px; border-radius: 10px;
+      border: 1px solid rgba(15, 23, 42, 0.14); background: #fff; color: #0f172a;
+      cursor: pointer; transition: all .18s ease;
+    }
+    .ra-chat-mic:hover { background: #f1f5f9; }
+    .ra-chat-mic.listening {
+      background: #dc2626; border-color: #dc2626; color: #fff;
+      box-shadow: 0 0 0 4px rgba(220, 38, 38, 0.22);
+      animation: raMicPulse 1.2s infinite;
+    }
+    .ra-chat-mic svg { width: 17px; height: 17px; }
+    .ra-chat-icon-btn.voice-on { opacity: 1; background: rgba(255,255,255,0.22); border-radius: 8px; }
+    @keyframes raMicPulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.06); }
+    }
+  `;
+  document.head.appendChild(voiceStyle);
+
   // Inyectar interfaz flotante de forma autónoma
   const container = document.createElement('div');
   container.id = 'ra-chatbot-root';
@@ -26,6 +50,7 @@
           <small>Consulta libre sobre tu malla, notas y requisitos</small>
         </div>
         <div class="ra-chat-header-actions">
+          <button type="button" class="ra-chat-icon-btn" id="raChatVoiceToggle" title="Activar/desactivar respuestas por voz">🔇</button>
           <button type="button" class="ra-chat-icon-btn" id="raChatKeyToggle" title="Configurar API Key">🔑</button>
           <button type="button" class="ra-chat-icon-btn" id="raChatClose" title="Cerrar">✕</button>
         </div>
@@ -37,7 +62,15 @@
         <div class="ra-chat-msg bot">Hola. Leo tu plan de estudios, materias aprobadas y prerrequisitos en tiempo real. Pregúntame lo que necesites sobre tu carrera.</div>
       </div>
       <form class="ra-chat-form" id="raChatForm">
-        <input type="text" id="raChatInput" autocomplete="off" placeholder="Escribe tu pregunta libremente..." required>
+        <input type="text" id="raChatInput" autocomplete="off" placeholder="Escribe o dicta tu orden..." required>
+        <button type="button" class="ra-chat-mic" id="raChatMic" title="Dictar por voz" aria-label="Dictar por voz">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
+            <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+            <line x1="12" y1="19" x2="12" y2="23"/>
+            <line x1="8" y1="23" x2="16" y2="23"/>
+          </svg>
+        </button>
         <button type="submit" class="ra-chat-send" id="raChatSend">Enviar</button>
       </form>
     </section>
@@ -54,6 +87,101 @@
   const form = document.getElementById('raChatForm');
   const input = document.getElementById('raChatInput');
   const sendBtn = document.getElementById('raChatSend');
+  const micBtn = document.getElementById('raChatMic');
+  const voiceToggle = document.getElementById('raChatVoiceToggle');
+
+  const VOICE_OUT_KEY = 'rutaAcademica.voiceReply';
+  let voiceReplyEnabled = false;
+  try { voiceReplyEnabled = localStorage.getItem(VOICE_OUT_KEY) === '1'; } catch {}
+
+  function refreshVoiceToggle() {
+    if (!voiceToggle) return;
+    voiceToggle.textContent = voiceReplyEnabled ? '🔊' : '🔇';
+    voiceToggle.classList.toggle('voice-on', voiceReplyEnabled);
+  }
+  refreshVoiceToggle();
+
+  voiceToggle?.addEventListener('click', () => {
+    voiceReplyEnabled = !voiceReplyEnabled;
+    try { localStorage.setItem(VOICE_OUT_KEY, voiceReplyEnabled ? '1' : '0'); } catch {}
+    if (!voiceReplyEnabled && 'speechSynthesis' in window) window.speechSynthesis.cancel();
+    refreshVoiceToggle();
+  });
+
+  function speakBotReply(text) {
+    if (!voiceReplyEnabled || !('speechSynthesis' in window) || !text) return;
+    try {
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(String(text));
+      u.lang = 'es-NI';
+      u.rate = 1.03;
+      window.speechSynthesis.speak(u);
+    } catch {}
+  }
+
+  // Reconocimiento de voz nativo (Safari, Chrome, Edge)
+  const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let recognition = null;
+  let listening = false;
+  let finalTranscript = '';
+
+  if (!SpeechRec && micBtn) {
+    micBtn.style.display = 'none';
+  } else if (micBtn) {
+    recognition = new SpeechRec();
+    recognition.lang = 'es-NI';
+    recognition.interimResults = true;
+    recognition.continuous = false;
+
+    const setListeningUI = (active) => {
+      listening = active;
+      micBtn.classList.toggle('listening', active);
+      micBtn.title = active ? 'Detener dictado' : 'Dictar por voz';
+      input.placeholder = active ? 'Escuchando...' : 'Escribe o dicta tu orden...';
+    };
+
+    recognition.onstart = () => {
+      finalTranscript = '';
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+      setListeningUI(true);
+    };
+
+    recognition.onresult = (event) => {
+      let interim = '';
+      finalTranscript = '';
+      for (let i = 0; i < event.results.length; i++) {
+        const res = event.results[i];
+        if (res.isFinal) finalTranscript += res[0].transcript;
+        else interim += res[0].transcript;
+      }
+      input.value = (finalTranscript + interim).trim();
+    };
+
+    recognition.onerror = (event) => {
+      setListeningUI(false);
+      if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+        appendMessage('Permite el acceso al micrófono en tu navegador para usar comandos de voz.', 'bot');
+      }
+    };
+
+    recognition.onend = () => {
+      const texto = input.value.trim();
+      setListeningUI(false);
+      if (texto && !sending) {
+        if (typeof form.requestSubmit === 'function') form.requestSubmit();
+        else sendBtn.click();
+      }
+    };
+
+    micBtn.addEventListener('click', () => {
+      if (sending) return;
+      if (listening) {
+        try { recognition.stop(); } catch {}
+      } else {
+        try { recognition.start(); } catch {}
+      }
+    });
+  }
 
   try {
     keyInput.value = localStorage.getItem(API_KEY_STORAGE) || '';
@@ -143,11 +271,17 @@
         } catch {}
       }
       appendMessage(data.respuesta, 'bot');
-      if (data.accion && data.accion.tipo === 'exportar_pdf') {
+      speakBotReply(data.respuesta);
+      const listaAcc = data.accion?.tipo === 'lote' ? (data.accion.acciones || []) : (data.accion ? [data.accion] : []);
+      const pidePdf = listaAcc.some((a) => a?.tipo === 'exportar_pdf');
+      if (debeRecargar && data.state && typeof window.aplicarEstadoChatbot === 'function') {
+        window.aplicarEstadoChatbot(data.state, data.accion);
+      }
+      if (pidePdf) {
         if (typeof window.exportPlanPDF === 'function') {
           window.exportPlanPDF();
         } else {
-          const pdfUrl = data.accion.url || ((location.hostname==='127.0.0.1'||location.hostname==='localhost')?'http://127.0.0.1:5050':'')+'/api/exportar-pdf';
+          const pdfUrl = ((location.hostname==='127.0.0.1'||location.hostname==='localhost')?'http://127.0.0.1:5050':'')+'/api/exportar-pdf';
           fetch(pdfUrl, { credentials: 'include' })
             .then((r) => r.ok ? r.blob() : Promise.reject(new Error('No se pudo generar el PDF')))
             .then((blob) => {
@@ -163,15 +297,6 @@
             .catch(() => {
               appendMessage('No pude descargar el PDF automáticamente. Revisa que hayas iniciado sesión.', 'bot');
             });
-        }
-      } else if (debeRecargar) {
-        const aplicado = data.state && typeof window.aplicarEstadoChatbot === 'function'
-          ? window.aplicarEstadoChatbot(data.state)
-          : false;
-        if (!aplicado) {
-          setTimeout(() => {
-            window.location.reload();
-          }, 700);
         }
       }
       history.push({ role: 'user', text });

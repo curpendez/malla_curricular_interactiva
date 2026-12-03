@@ -1262,8 +1262,10 @@ window.PlanParser = (() => {
       } else delete taken[ref.course.key];
     });
   }
-  window.aplicarEstadoChatbot = (nuevoEstado) => {
+  window.aplicarEstadoChatbot = (nuevoEstado, accion = null) => {
     if (!nuevoEstado || typeof nuevoEstado !== 'object') return false;
+    const listaAcciones = accion?.tipo === 'lote' ? (accion.acciones || []) : (accion ? [accion] : []);
+    const cambioVista = listaAcciones.find(a => a?.tipo === 'cambiar_vista');
     const vistaActual = state.view;
     const activaActual = state.active;
     const campos = [
@@ -1274,8 +1276,12 @@ window.PlanParser = (() => {
     for (const k of campos) {
       if (nuevoEstado[k] !== undefined) state[k] = nuevoEstado[k];
     }
-    state.view = vistaActual;
-    if (state.careers[activaActual]) state.active = activaActual;
+    state.view = cambioVista?.vista || vistaActual;
+    if (cambioVista && (cambioVista.carrera === 0 || cambioVista.carrera === 1) && state.careers[cambioVista.carrera]) {
+      state.active = cambioVista.carrera;
+    } else if (state.careers[activaActual]) {
+      state.active = activaActual;
+    }
     reconcileSharedApprovals();
     if (typeof syncCareerData === 'function') syncCareerData();
     if (typeof save === 'function') save();
