@@ -1,6 +1,8 @@
-from calendario import obtener_calendario
 """API local Ruta Académica: almacenamiento exclusivo en JSON, sin SQL."""
+from calendario import obtener_calendario
 import json
+import sys
+import traceback
 from pathlib import Path
 from urllib.parse import parse_qs
 from wsgiref.simple_server import make_server
@@ -191,6 +193,9 @@ def aplicacion(environ, start_response):
         return responder(start_response, '400 Bad Request', {'error': str(exc)}, origin_ok)
     except RuntimeError as exc:
         return responder(start_response, '502 Bad Gateway', {'error': str(exc)}, origin_ok)
+    except Exception as exc:
+        traceback.print_exc(file=sys.stderr)
+        return responder(start_response, '500 Internal Server Error', {'error': f'Error interno del servidor: {exc}'}, origin_ok)
 
 
 def iniciar():
