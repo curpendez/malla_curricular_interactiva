@@ -1,3 +1,5 @@
+
+window.RutaBloqueoRequisitosActivo = true;
 /* ui-1.js */
 
     try {

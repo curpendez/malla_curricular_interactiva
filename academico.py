@@ -223,6 +223,15 @@ def alternar_cursada(state, key, ci, value=None):
     records = registros(state)
     currently = cursada(state, records, key, ci)
     target = not currently if value is None else bool(value)
+    if target and not currently:
+        courses = cursos(state, ci)
+        grafo = crear_grafo(courses)
+        aprobadas = {c.get('key') for c in courses if c.get('key') and cursada(state, records, c.get('key'), ci)}
+        pendientes = requisitos_pendientes(grafo, key, aprobadas)
+        if pendientes:
+            nombres = grafo.get('nombres') or {}
+            faltantes = [f"{p} ({nombres[p]})" if nombres.get(p) else p for p in pendientes]
+            raise ValueError(f"No podés aprobar {key} porque tenés requisitos pendientes: {', '.join(faltantes)}.")
     for other, course in equivalencias(state, key, ci) or [(ci, {'key': key})]:
         ck = course['key']
         if target:
