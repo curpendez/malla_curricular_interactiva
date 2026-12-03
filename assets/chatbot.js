@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const API_CHAT = 'http://127.0.0.1:5050/api/chat';
+  const API_CHAT = ((location.hostname==='127.0.0.1'||location.hostname==='localhost')?'http://127.0.0.1:5050':'')+'/api/chat';
   const STORE_KEY = 'rutaAcademica.v3.local';
   const API_KEY_STORAGE = 'rutaAcademica.geminiKey';
 
@@ -147,7 +147,7 @@
         if (typeof window.exportPlanPDF === 'function') {
           window.exportPlanPDF();
         } else {
-          const pdfUrl = data.accion.url || 'http://127.0.0.1:5050/api/exportar-pdf';
+          const pdfUrl = data.accion.url || ((location.hostname==='127.0.0.1'||location.hostname==='localhost')?'http://127.0.0.1:5050':'')+'/api/exportar-pdf';
           fetch(pdfUrl, { credentials: 'include' })
             .then((r) => r.ok ? r.blob() : Promise.reject(new Error('No se pudo generar el PDF')))
             .then((blob) => {

@@ -204,7 +204,7 @@ def aplicar_accion_academica(state: dict, respuesta_cruda: str, mensaje_usuario:
     if not match:
         msg_norm = (mensaje_usuario or "").lower()
         if _re.search(r"\b(exporta\w*|descarg\w*|genera\w*)\b.*\bpdf\b|\ben\s+un\s+pdf\b|\ba\s+pdf\b", msg_norm):
-            return respuesta_cruda.strip(), {"tipo": "exportar_pdf", "url": "http://127.0.0.1:5050/api/exportar-pdf"}, state
+            return respuesta_cruda.strip(), {"tipo": "exportar_pdf", "url": "/api/exportar-pdf"}, state
         return respuesta_cruda.strip(), None, state
 
     texto_limpio = (respuesta_cruda[:match.start()] + respuesta_cruda[match.end():]).strip()
@@ -214,7 +214,7 @@ def aplicar_accion_academica(state: dict, respuesta_cruda: str, mensaje_usuario:
         return texto_limpio, None, state
 
     if payload.get("tipo") == "exportar_pdf":
-        return texto_limpio, {"tipo": "exportar_pdf", "url": "http://127.0.0.1:5050/api/exportar-pdf"}, state
+        return texto_limpio, {"tipo": "exportar_pdf", "url": "/api/exportar-pdf"}, state
 
     if payload.get("tipo") != "registrar_tres_cortes":
         return texto_limpio, None, state
