@@ -3515,3 +3515,51 @@ html[data-ra-mode="dark"] .ref-day-canvas {
     #2d333b 58px
   ) !important;
 }
+
+
+/* RA_PLAN_TABS */
+.ra-plan-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px;
+  margin-bottom: 16px;
+  border-radius: 12px;
+  border: 1px solid var(--line, #e2e8f0);
+  background: var(--card-bg, #ffffff);
+}
+.ra-plan-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--muted, #64748b);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.18s ease, color 0.18s ease;
+}
+.ra-plan-tab:hover {
+  color: var(--ink, #0f172a);
+}
+.ra-plan-tab.is-active {
+  background: var(--navy-700, #0f766e);
+  color: #ffffff;
+}
+html[data-ra-mode="dark"] .ra-plan-tabs {
+  background: #161b22;
+  border-color: #2d333b;
+}
+html[data-ra-mode="dark"] .ra-plan-tab {
+  color: #8b949e;
+}
+html[data-ra-mode="dark"] .ra-plan-tab:hover {
+  color: #e6edf3;
+}
+html[data-ra-mode="dark"] .ra-plan-tab.is-active {
+  background: #10b981;
+  color: #0d1117;
+}

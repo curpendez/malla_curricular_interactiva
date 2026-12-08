@@ -1849,7 +1849,7 @@ window.PlanParser = (() => {
   }
 
   function drawRequirementMap() {
-    if(state.view!=='mapa')return;
+    if(!(state.view==='mapa'||(state.view==='plan'&&ui.planTab==='mapa')))return;
     const canvas=$('#reqMapCanvas'),svg=$('#reqMapSvg'),c=cur(),ci=activeIdx();
     if(!canvas||!svg||!c)return;
     const nodes=new Map([...canvas.querySelectorAll('[data-req-node]')].map(el=>[el.dataset.reqNode,el]));
@@ -2601,6 +2601,19 @@ window.PlanParser = (() => {
   }
 
   function viewPlan() {
+    const c = cur();
+    if (!c) return emptyState('Aún no hay una malla cargada', 'Sube el PDF de tu plan académico o crea tu malla manualmente para comenzar.');
+    const tab = ui.planTab === 'mapa' ? 'mapa' : 'malla';
+    const tabsHtml = `
+      <div class="ra-plan-tabs" role="tablist" aria-label="Vista de malla curricular">
+        <button type="button" role="tab" class="ra-plan-tab ${tab === 'malla' ? 'is-active' : ''}" aria-selected="${tab === 'malla'}" data-action="plan-tab" data-tab="malla">${ic('grid')}<span>Malla curricular</span></button>
+        <button type="button" role="tab" class="ra-plan-tab ${tab === 'mapa' ? 'is-active' : ''}" aria-selected="${tab === 'mapa'}" data-action="plan-tab" data-tab="mapa">${ic('route')}<span>Mapa de requisitos</span></button>
+      </div>
+    `;
+    return tabsHtml + (tab === 'mapa' ? viewRequirementMap() : _viewPlanGrid());
+  }
+
+  function _viewPlanGrid() {
     const c = cur();
     if (!c) return emptyState('Aún no hay una malla cargada', 'Sube el PDF de tu plan académico o crea tu malla manualmente para comenzar.');
     const ci = activeIdx();
@@ -4871,10 +4884,10 @@ window.PlanParser = (() => {
       ['riesgos', 'alert', 'Materias en riesgo'],
       ['estudio', 'clock', 'Centro de estudio'],
     ];
+    const hasMultiplePlans = list().length >= 2;
     const navTools = [
       ['req', 'lock', 'Requisitos', c ? c.courses.filter(x => statusOf(x) === 'blocked').length : 0],
-      ['mapa', 'route', 'Mapa de requisitos'],
-      ['shared', 'link', 'Clases compartidas', sharedN],
+      ...(hasMultiplePlans ? [['shared', 'link', 'Clases compartidas', sharedN]] : []),
       ['rendimiento', 'chart', 'Simulador de rendimiento'],
     ];
     const navGroup = (label, items) => `<span class="nav-label">${label}</span>` + items.map(([v, i, l, b]) =>
@@ -4911,6 +4924,8 @@ window.PlanParser = (() => {
   }
 
   function render() {
+    if (state.view === 'mapa') { state.view = 'plan'; ui.planTab = 'mapa'; }
+    if (state.view === 'shared' && list().length < 2) { state.view = state.careers.some(Boolean) ? 'plan' : 'inicio'; }
     reconcileSharedApprovals();
     syncCareerData();
     save();
@@ -4929,13 +4944,15 @@ window.PlanParser = (() => {
       window.scrollTo(0, savedY);
       if (mainEl) mainEl.scrollTop = savedMainY;
     }
-    if (state.view === 'mapa') requestAnimationFrame(drawRequirementMap);
+    if (state.view === 'mapa' || (state.view === 'plan' && ui.planTab === 'mapa')) requestAnimationFrame(drawRequirementMap);
     if (state.view === 'shared') filterSharedCourses();
     window.RutaStudentProfile?.render(cur()?.name);
     if (focusedId) { const s = $('#' + focusedId); if (s) { s.focus(); s.setSelectionRange(pos, pos); } }
   }
 
   function go(view) {
+    if (view === 'mapa') { ui.planTab = 'mapa'; view = 'plan'; }
+    if (view === 'shared' && list().length < 2) { view = state.careers.some(Boolean) ? 'plan' : 'inicio'; }
     if(view==='recom'){ui.recommendationParity=null;ui.recommendationCareer=null;}
     if(view==='riesgos')ui.riskFilter='';
     state.view = view;
@@ -4963,7 +4980,7 @@ window.PlanParser = (() => {
         const collapsed=document.body.classList.toggle('sidebar-collapsed');
         try{localStorage.setItem(collapsedKey,collapsed?'1':'0')}catch{}
         renderShell();
-        if(state.view==='mapa'){requestAnimationFrame(drawRequirementMap);setTimeout(drawRequirementMap,300);}
+        if(state.view==='mapa'||(state.view==='plan'&&ui.planTab==='mapa')){requestAnimationFrame(drawRequirementMap);setTimeout(drawRequirementMap,300);}
         break;
       }
       case 'schedule-prev-week': ui.scheduleWeekOffset = (ui.scheduleWeekOffset || 0) - 1; render(); break;
@@ -4976,6 +4993,7 @@ window.PlanParser = (() => {
         break;
       }
       case 'schedule-mode': ui.scheduleMode = t.dataset.mode || 'week'; render(); break;
+      case 'plan-tab': ui.planTab = t.dataset.tab === 'mapa' ? 'mapa' : 'malla'; render(); break;
       case 'schedule-day': ui.scheduleDay=Math.min(5,Math.max(0,Number(t.dataset.day)||0));render();break;
       case 'toggle': {
         e.stopPropagation();
@@ -5271,7 +5289,7 @@ window.PlanParser = (() => {
   window.addEventListener('dragover', e => e.preventDefault());
   window.addEventListener('drop', e => e.preventDefault());
 
-  window.addEventListener('resize', () => { if (state.view === 'mapa') requestAnimationFrame(drawRequirementMap); });
+  window.addEventListener('resize', () => { if (state.view === 'mapa' || (state.view === 'plan' && ui.planTab === 'mapa')) requestAnimationFrame(drawRequirementMap); });
 
   /* ---------------- Init ---------------- */
   const logoElement = $('#logo');
