@@ -3073,103 +3073,303 @@ window.PlanParser = (() => {
   ];
 
   function viewSchedule() {
-    // Un solo calendario con clases de todas las carreras, incluso el mismo día.
-    // Las clases se siguen guardando con su carrera y plan original.
-    const events = Array.isArray(state.events) ? state.events.filter(e=>{
-      const owner=scheduleEventCareer(e);
-      return !!state.careers[owner] && scheduleEventBelongs(e,owner);
+    const rawEvents = Array.isArray(state.events) ? state.events.filter(e => {
+      const owner = scheduleEventCareer(e);
+      return !!state.careers[owner] && scheduleEventBelongs(e, owner);
     }) : [];
-    const parseMin = t => {
-      const m = /^(\d{1,2}):(\d{2})$/.exec(String(t||''));
-      if(!m) return null;
-      const h=Number(m[1]),min=Number(m[2]);
-      return h>=0&&h<24&&min>=0&&min<60?h*60+min:null;
-    };
-    const minToText=n=>`${String(Math.floor(n/60)).padStart(2,'0')}:${String(n%60).padStart(2,'0')}`;
-    const valid = events.map(ev=>({ ...ev, startMin:parseMin(ev.start), endMin:parseMin(ev.end) }))
-      .filter(ev=>Number(ev.day)>=0&&Number(ev.day)<6&&ev.startMin!==null&&ev.endMin!==null&&ev.endMin>ev.startMin);
-    const totalMinutes=valid.reduce((a,e)=>a+e.endMin-e.startMin,0);
-    const uniqueCourses=new Set(valid.map(e=>`${scheduleEventCareer(e)}::${e.key||e.title||e.id}`)).size;
-    const todayRaw=new Date().getDay();
-    const today=todayRaw===0?-1:todayRaw-1;
-    const selectedDay=Math.min(5,Math.max(0,Number(ui.scheduleDay)||0));
-    const earliest=Math.min(7*60,...valid.map(e=>Math.floor(e.startMin/60)*60));
-    const latest=Math.max(21*60,...valid.map(e=>Math.ceil(e.endMin/60)*60));
-    const gridHours=(latest-earliest)/60,pxPerHour=76;
-    const boardHeight=gridHours*pxPerHour;
-    const position = n => `${Math.round((n-earliest)/60*pxPerHour)}px`;
-    const eventCard = (ev,style='',more='') => {
-      const allowedColors=['navy','blue','slate','dark','teal','emerald','violet','orange','rose'];
-      const cardColor=allowedColors.includes(ev.color)?ev.color:'navy';
-      const onBoard=/\bon-board\b/.test(more);
-      const startMin=Number.isFinite(ev.startMin)?ev.startMin:parseMin(String(ev.start||''));
-      const endMin=Number.isFinite(ev.endMin)?ev.endMin:parseMin(String(ev.end||''));
-      const duration=(Number.isFinite(startMin)&&Number.isFinite(endMin))?Math.max(0,endMin-startMin):0;
-      const compactShort=onBoard && duration>0 && duration<=95;
-      const title=ev.title || (ev.key?nameOf(ev.key):'Clase');
-      const careerName=state.careers[scheduleEventCareer(ev)]?.name||'Carrera anterior';
-      const roomHtml=ev.room?`<span class="sc-room">${ic('mapPin')}${esc(ev.room)}</span>`:'';
-      const careerHtml=`<span class="sc-career">${esc(careerName)}</span>`;
-      const bottom=compactShort
-        ? `<span class="sc-bottom">${roomHtml || careerHtml}</span>`
-        : `<span class="sc-bottom">${careerHtml}${roomHtml}</span>`;
-      const titleAttr=`Editar ${title}${ev.room?` · Aula: ${ev.room}`:''}`;
-      return `<button type="button" class="sched-card color-${cardColor} ${compactShort?'compact-short':''} ${more}" ${style ? `style="${style}"` : ''} data-action="edit-event" data-id="${esc(String(ev.id))}" title="${esc(titleAttr)}">
-        <span class="sc-time">${esc(ev.start)} – ${esc(ev.end)}</span>
-        <strong class="sc-title">${esc(title)}</strong>
-        ${bottom}
-      </button>`;
-    };
-    // Compute non-overlapping visual lanes for simultaneous lessons.
-    const layoutDay = day => {
-      const dayEvents=valid.filter(ev=>Number(ev.day)===day).sort((a,b)=>a.startMin-b.startMin||b.endMin-a.endMin);
-      const groups=[];
-      for(const ev of dayEvents){
-        const last=groups[groups.length-1];
-        if(last&&ev.startMin<last.end) {last.items.push(ev);last.end=Math.max(last.end,ev.endMin);}
-        else groups.push({items:[ev],end:ev.endMin});
-      }
-      return groups.flatMap(group=>{
-        const endLanes=[];
-        const placed=group.items.map(ev=>{
-          let lane=endLanes.findIndex(end=>end<=ev.startMin);
-          if(lane===-1){lane=endLanes.length;endLanes.push(ev.endMin);} else endLanes[lane]=ev.endMin;
-          return {ev,lane};
-        });
-        const laneCount=Math.max(1,endLanes.length);
-        return placed.map(({ev,lane})=>{
-          const top=(ev.startMin-earliest)/60*pxPerHour+3;
-          const height=Math.max(38,(ev.endMin-ev.startMin)/60*pxPerHour-6);
-          const width=100/laneCount;
-          return eventCard(ev,`top:${Math.round(top)}px;height:${Math.round(height)}px;left:calc(${(lane*width).toFixed(5)}% + 3px);width:calc(${width.toFixed(5)}% - 6px)`,'on-board');
-        });
-      }).join('');
-    };
-    const hrs=Array.from({length:gridHours+1},(_,i)=>earliest+i*60);
-    const count=day=>valid.filter(e=>Number(e.day)===day).length;
-    const mobileDayEvents=valid.filter(e=>Number(e.day)===selectedDay).sort((a,b)=>a.startMin-b.startMin);
-    return `
-      <section class="schedule-intro"><div><span class="schedule-kicker">${ic('calendar')} TU SEMANA ACADÉMICA</span><h2>Horario semanal unido</h2><p>Visualiza juntas todas tus clases de ambas carreras, incluso el mismo día. Solo puedes añadir materias marcadas como <b>«Cursando»</b> en su malla.</p></div><span class="schedule-today-tag">${ic('clock')}${today===-1?'Semana académica':'Hoy: '+DAYS[today]}</span></section>
-      <div class="schedule-unified-banner">${ic('layers')}<div><strong>Calendario único · ${studyCareers().length} ${studyCareers().length===1?'carrera':'carreras'}</strong><span>Selecciona «Cursando» en cada malla y agrega esas materias al mismo horario. Cada bloque indica su carrera.</span></div><button type="button" class="btn ghost" data-action="nav" data-view="plan">${ic('grid')}Ir a mi malla</button></div>
-      <div class="schedule-toolbar"><div class="sched-stats">
-        <div class="sched-stat"><b>${valid.length}</b><span>Clases programadas</span></div>
-        <div class="sched-stat"><b>${(totalMinutes/60).toLocaleString('es',{maximumFractionDigits:1})} h</b><span>Horas semanales</span></div>
-        <div class="sched-stat"><b>${uniqueCourses}</b><span>Asignaturas</span></div>
-      </div><div class="schedule-actions"><button class="btn primary" data-action="add-event">${ic('plus')}Agregar clase</button>${events.length?`<button class="btn ghost danger" data-action="clear-schedule">${ic('trash')}Limpiar todo el horario</button>`:''}</div></div>
-      <div class="panel ra-schedule-frame schedule-week-panel" aria-label="Calendario semanal con duración real">
-        <div class="ra-schedule-scroll"><div class="ra-timeboard" style="--ra-board-height:${boardHeight}px;--ra-hour-height:${pxPerHour}px">
-          <div class="ra-week-head"><span>HORAS</span>${DAYS.map((d,i)=>`<div class="ra-week-head-day ${today===i?'is-today':''}">${d}${today===i?'<small>HOY</small>':''}<span>${count(i)} ${count(i)===1?'clase':'clases'}</span></div>`).join('')}</div>
-          <div class="ra-board-grid"><div class="ra-time-rail" style="height:${boardHeight}px">${hrs.map((h,i)=>`<span style="top:${i*pxPerHour}px">${minToText(h)}</span>`).join('')}</div>
-          ${DAYS.map((d,i)=>`<div class="ra-day-track ${today===i?'is-today':''}" style="height:${boardHeight}px" data-action="quick-add" data-day="${i}" data-early="${earliest}" data-step="${pxPerHour}" title="Agregar clase el ${d}">${layoutDay(i)}</div>`).join('')}</div>
-        </div></div>
-      </div>
-      <section class="schedule-mobile" aria-label="Horario por día">
-        <div class="schedule-day-tabs" role="group" aria-label="Selecciona un día">${DAYS.map((d,i)=>`<button class="schedule-day-tab ${selectedDay===i?'on':''} ${today===i?'is-today':''}" type="button" data-action="schedule-day" data-day="${i}" aria-pressed="${selectedDay===i}"><b>${d.slice(0,3)}</b>${today===i?'<i>Hoy</i>':''}</button>`).join('')}</div>
-        <div class="schedule-mobile-heading"><div><small>${today===selectedDay?'HOY · ':''}CLASES DEL DÍA</small><h3>${DAYS[selectedDay]}</h3></div><b>${mobileDayEvents.length} ${mobileDayEvents.length===1?'clase':'clases'}</b></div>
-        <div class="schedule-day-events">${mobileDayEvents.length?mobileDayEvents.map(ev=>`<div class="schedule-event-row"><time>${esc(ev.start)}<span>${esc(ev.end)}</span></time>${eventCard(ev)}</div>`).join(''):`<div class="schedule-day-empty">${ic('calendar')}<strong>No hay clases programadas</strong><p>Puedes aprovechar este día para estudiar o descansar.</p><button type="button" class="btn primary" data-action="quick-add" data-day="${selectedDay}" >${ic('plus')}Agregar clase</button></div>`}</div>
-      </section>`;
-  }
 
+    const parseMin = t => {
+      const m = /^(\d{1,2}):(\d{2})$/.exec(String(t || ''));
+      if (!m) return null;
+      const h = Number(m[1]), min = Number(m[2]);
+      return h >= 0 && h < 24 && min >= 0 && min < 60 ? h * 60 + min : null;
+    };
+    const minToText = n => `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`;
+
+    const query = String(ui.scheduleSearch || '').trim().toLowerCase();
+    const validAll = rawEvents.map(ev => ({
+      ...ev,
+      startMin: parseMin(ev.start),
+      endMin: parseMin(ev.end)
+    })).filter(ev =>
+      Number(ev.day) >= 0 && Number(ev.day) < 6 &&
+      ev.startMin !== null && ev.endMin !== null && ev.endMin > ev.startMin
+    );
+
+    const valid = query
+      ? validAll.filter(ev => {
+          const title = String(ev.title || (ev.key ? nameOf(ev.key) : '')).toLowerCase();
+          const room = String(ev.room || '').toLowerCase();
+          const career = String(state.careers[scheduleEventCareer(ev)]?.name || '').toLowerCase();
+          return title.includes(query) || room.includes(query) || career.includes(query);
+        })
+      : validAll;
+
+    const today = new Date();
+    const todayJs = today.getDay();
+    const todayIdx = todayJs === 0 ? -1 : Math.min(5, todayJs - 1);
+
+    if (typeof ui.scheduleDay !== 'number' || Number.isNaN(ui.scheduleDay)) {
+      ui.scheduleDay = todayIdx >= 0 ? todayIdx : 0;
+    }
+    if (!ui.scheduleMode) ui.scheduleMode = 'week';
+    if (typeof ui.scheduleWeekOffset !== 'number' || Number.isNaN(ui.scheduleWeekOffset)) {
+      ui.scheduleWeekOffset = 0;
+    }
+
+    const monday = new Date(today);
+    const diffToMon = todayJs === 0 ? -6 : 1 - todayJs;
+    monday.setDate(today.getDate() + diffToMon + ui.scheduleWeekOffset * 7);
+    const saturday = new Date(monday);
+    saturday.setDate(monday.getDate() + 5);
+
+    const monthsEn = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+    const monthsEs = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+    const rangeLabel = `${monthsEn[monday.getMonth()]} ${monday.getDate()} – ${saturday.getDate()}, ${saturday.getFullYear()}`;
+
+    const selectedDay = Math.min(5, Math.max(0, Number(ui.scheduleDay) || 0));
+    const selectedDate = new Date(monday);
+    selectedDate.setDate(monday.getDate() + selectedDay);
+
+    const earliest = Math.min(8 * 60, ...validAll.map(e => Math.floor(e.startMin / 60) * 60));
+    const latest = Math.max(18 * 60, ...validAll.map(e => Math.ceil(e.endMin / 60) * 60));
+    const pxPerHour = 58;
+    const totalHours = Math.max(4, Math.round((latest - earliest) / 60));
+    const gridHeight = totalHours * pxPerHour;
+    const hoursList = Array.from({ length: totalHours }, (_, i) => earliest + i * 60);
+
+    const palettes = [
+      { bg: '#eef2ff', border: '#6366f1', text: '#3730a3' },
+      { bg: '#ecfdf5', border: '#10b981', text: '#065f46' },
+      { bg: '#fff7ed', border: '#f97316', text: '#9a3412' },
+      { bg: '#f0f9ff', border: '#0ea5e9', text: '#075985' },
+      { bg: '#fdf2f8', border: '#ec4899', text: '#9d174d' }
+    ];
+
+    const getPalette = ev => {
+      const seed = String(ev.key || ev.title || ev.id || 'x');
+      let h = 0;
+      for (let i = 0; i < seed.length; i++) h = (h * 31 + seed.charCodeAt(i)) >>> 0;
+      return palettes[h % palettes.length];
+    };
+
+    const visibleDays = ui.scheduleMode === 'day' ? [selectedDay] : [0, 1, 2, 3, 4, 5];
+    const dayNamesShort = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+
+    const colsHtml = visibleDays.map(dIdx => {
+      const dDate = new Date(monday);
+      dDate.setDate(monday.getDate() + dIdx);
+      const isSelected = dIdx === selectedDay;
+      const dayEvs = valid.filter(e => Number(e.day) === dIdx).sort((a, b) => a.startMin - b.startMin);
+
+      const blocksHtml = dayEvs.map(ev => {
+        const pal = getPalette(ev);
+        const topPx = Math.round(((ev.startMin - earliest) / 60) * pxPerHour) + 2;
+        const hPx = Math.max(44, Math.round(((ev.endMin - ev.startMin) / 60) * pxPerHour) - 4);
+        const title = esc(ev.title || (ev.key ? nameOf(ev.key) : 'Clase'));
+        const meta = esc(ev.room || state.careers[scheduleEventCareer(ev)]?.name || '');
+        const spanTime = `${esc(minToText(ev.startMin))} - ${esc(minToText(ev.endMin))}`;
+        return `
+          <button type="button" class="ref-ev-block" data-action="edit-event" data-id="${esc(String(ev.id))}"
+            style="top:${topPx}px;height:${hPx}px;background:${pal.bg};border-left:3px solid ${pal.border};color:${pal.text}">
+            <span class="ref-ev-code">${esc(ev.key || 'CLASE')}</span>
+            <strong class="ref-ev-title">${title}</strong>
+            ${meta ? `<span class="ref-ev-sub">${meta}</span>` : ''}
+            <span class="ref-ev-time">${spanTime}</span>
+          </button>
+        `;
+      }).join('');
+
+      return `
+        <div class="ref-day-col ${isSelected ? 'is-active' : ''}" data-action="schedule-day" data-day="${dIdx}">
+          <div class="ref-day-col-head">
+            <span class="ref-day-num">${dDate.getDate()}</span>
+            <span class="ref-day-lbl">${dayNamesShort[dIdx]}</span>
+          </div>
+          <div class="ref-day-canvas" style="height:${gridHeight}px">
+            ${blocksHtml}
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    // Tarjetas inferiores de asignaturas del horario
+    const uniqueCoursesMap = new Map();
+    for (const ev of validAll) {
+      const k = ev.key || ev.title || ev.id;
+      if (!uniqueCoursesMap.has(k)) {
+        uniqueCoursesMap.set(k, {
+          key: ev.key || '',
+          title: ev.title || (ev.key ? nameOf(ev.key) : 'Clase'),
+          career: state.careers[scheduleEventCareer(ev)]?.name || 'Plan académico',
+          pal: getPalette(ev)
+        });
+      }
+    }
+    const syllabusCards = Array.from(uniqueCoursesMap.values()).slice(0, 6).map(item => `
+      <button type="button" class="ref-syl-card" data-action="nav" data-view="plan">
+        <span class="ref-syl-badge" style="background:${item.pal.bg};color:${item.pal.text}">${esc(item.key || 'MAT')}</span>
+        <span class="ref-syl-info">
+          <strong>${esc(item.title)}</strong>
+          <small>${esc(item.career)}</small>
+        </span>
+        <span class="ref-syl-arrow">&rsaquo;</span>
+      </button>
+    `).join('');
+
+    // Minicalendario lateral
+    const calYear = selectedDate.getFullYear();
+    const calMonth = selectedDate.getMonth();
+    const firstDay = new Date(calYear, calMonth, 1);
+    const startPad = (firstDay.getDay() + 6) % 7;
+    const totalDays = new Date(calYear, calMonth + 1, 0).getDate();
+    const prevDays = new Date(calYear, calMonth, 0).getDate();
+    const miniCells = [];
+    for (let i = startPad - 1; i >= 0; i--) miniCells.push(`<span class="ref-mcell is-dim">${prevDays - i}</span>`);
+    for (let d = 1; d <= totalDays; d++) {
+      const actCls = d === selectedDate.getDate() ? ' is-current' : '';
+      miniCells.push(`<span class="ref-mcell${actCls}">${d}</span>`);
+    }
+    while (miniCells.length % 7 !== 0) {
+      miniCells.push(`<span class="ref-mcell is-dim">${miniCells.length - (startPad + totalDays) + 1}</span>`);
+    }
+
+    // Agenda lateral agrupada por días con clases
+    const agendaGroupsHtml = [0, 1, 2, 3, 4, 5].map(dIdx => {
+      const listEv = valid.filter(e => Number(e.day) === dIdx).sort((a, b) => a.startMin - b.startMin);
+      if (!listEv.length) return '';
+      const dObj = new Date(monday);
+      dObj.setDate(monday.getDate() + dIdx);
+      const heading = `${dObj.getDate()} ${monthsEs[dObj.getMonth()]}`;
+      const rows = listEv.map(ev => {
+        const pal = getPalette(ev);
+        return `
+          <button type="button" class="ref-agenda-item" data-action="edit-event" data-id="${esc(String(ev.id))}">
+            <span class="ref-agenda-time">${esc(minToText(ev.startMin))}</span>
+            <span class="ref-agenda-bar" style="background:${pal.border}"></span>
+            <span class="ref-agenda-body">
+              <strong>${esc(ev.title || (ev.key ? nameOf(ev.key) : 'Clase'))}</strong>
+              <small>${esc(ev.room || DAYS[dIdx])}</small>
+            </span>
+          </button>
+        `;
+      }).join('');
+      return `<div class="ref-agenda-group"><div class="ref-agenda-date">${heading}</div>${rows}</div>`;
+    }).join('');
+
+    return `
+      <style>
+        .ref-layout{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:22px;align-items:start}
+        .ref-top-bar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+        .ref-range-row{display:flex;align-items:center;gap:10px;font-weight:700;font-size:15px;color:#0f172a}
+        .ref-arr-btn{width:28px;height:28px;border-radius:8px;border:1px solid #e2e8f0;background:#fff;cursor:pointer;font-weight:700}
+        .ref-toolbar-right{display:flex;align-items:center;gap:8px}
+        .ref-mode-sel{border:1px solid #e2e8f0;background:#fff;border-radius:9px;padding:6px 10px;font-size:12.5px;font-weight:600;color:#0f172a}
+        .ref-grid-card{background:#fff;border:1px solid #e2e8f0;border-radius:16px;padding:14px;overflow-x:auto}
+        .ref-grid-inner{display:grid;grid-template-columns:64px repeat(${visibleDays.length},minmax(108px,1fr));min-width:${64 + visibleDays.length * 108}px}
+        .ref-corner{height:48px;border-bottom:1px solid #eef2f6}
+        .ref-day-col-head{height:48px;display:flex;flex-direction:column;align-items:center;justify-content:center;border-bottom:1px solid #eef2f6;border-left:1px solid #f1f5f9;cursor:pointer}
+        .ref-day-col.is-active .ref-day-num{background:#10b981;color:#fff;border-radius:999px;padding:1px 7px}
+        .ref-day-num{font-size:13px;font-weight:800;color:#0f172a}
+        .ref-day-lbl{font-size:11px;color:#64748b}
+        .ref-hours-col{position:relative;border-right:1px solid #eef2f6}
+        .ref-hour-tick{position:absolute;left:0;right:6px;text-align:right;font-size:11px;color:#94a3b8;transform:translateY(-50%)}
+        .ref-day-canvas{position:relative;border-left:1px solid #f1f5f9;background-image:repeating-linear-gradient(to bottom,transparent 0,transparent ${pxPerHour - 1}px,#f1f5f9 ${pxPerHour - 1}px,#f1f5f9 ${pxPerHour}px)}
+        .ref-ev-block{position:absolute;left:4px;right:4px;border:none;border-radius:8px;padding:5px 7px;text-align:left;cursor:pointer;display:flex;flex-direction:column;justify-content:space-between;overflow:hidden}
+        .ref-ev-code{font-size:10px;font-weight:800;opacity:.85}
+        .ref-ev-title{font-size:11.5px;font-weight:800;line-height:1.15}
+        .ref-ev-sub{font-size:10px;opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+        .ref-ev-time{font-size:10px;font-weight:700}
+        .ref-syllabus-sec{margin-top:20px}
+        .ref-syllabus-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+        .ref-syllabus-head h3{margin:0;font-size:15px;font-weight:800;color:#0f172a}
+        .ref-syllabus-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}
+        .ref-syl-card{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:10px 12px;text-align:left;cursor:pointer}
+        .ref-syl-badge{padding:6px 8px;border-radius:8px;font-size:11px;font-weight:800}
+        .ref-syl-info{display:flex;flex-direction:column;min-width:0;flex:1}
+        .ref-syl-info strong{font-size:12.5px;color:#0f172a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+        .ref-syl-info small{font-size:11px;color:#64748b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+        .ref-syl-arrow{font-size:18px;color:#94a3b8}
+        .ref-side{display:flex;flex-direction:column;gap:16px}
+        .ref-search-box input{width:100%;padding:9px 12px;border-radius:10px;border:1px solid #e2e8f0;background:#fff;font-size:12.5px}
+        .ref-side-box{background:#fff;border:1px solid #e2e8f0;border-radius:16px;padding:14px}
+        .ref-mini-top{display:flex;justify-content:space-between;align-items:center;font-size:13.5px;font-weight:800;color:#0f172a;margin-bottom:10px}
+        .ref-mhead,.ref-mgrid{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;text-align:center}
+        .ref-mhead span{font-size:10.5px;font-weight:700;color:#94a3b8}
+        .ref-mcell{font-size:11.5px;padding:5px 0;border-radius:7px;color:#334155}
+        .ref-mcell.is-dim{color:#cbd5e1}
+        .ref-mcell.is-current{background:#10b981;color:#fff;font-weight:800}
+        .ref-agenda-title{font-size:14px;font-weight:800;color:#0f172a;margin-bottom:10px}
+        .ref-agenda-group{margin-bottom:12px}
+        .ref-agenda-date{font-size:11.5px;font-weight:700;color:#64748b;margin-bottom:6px}
+        .ref-agenda-item{display:flex;align-items:center;gap:8px;width:100%;background:none;border:none;padding:5px 2px;text-align:left;cursor:pointer}
+        .ref-agenda-time{font-size:11px;font-weight:700;color:#475569;width:42px}
+        .ref-agenda-bar{width:3px;height:28px;border-radius:99px}
+        .ref-agenda-body{display:flex;flex-direction:column;min-width:0}
+        .ref-agenda-body strong{font-size:12px;color:#0f172a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+        .ref-agenda-body small{font-size:10.5px;color:#64748b}
+        @media (max-width:960px){.ref-layout{grid-template-columns:1fr}}
+      </style>
+      <div class="ref-layout">
+        <div>
+          <div class="ref-top-bar">
+            <div class="ref-range-row">
+              <span>${esc(rangeLabel)}</span>
+              <button type="button" class="ref-arr-btn" data-action="schedule-prev-week">&lsaquo;</button>
+              <button type="button" class="ref-arr-btn" data-action="schedule-next-week">&rsaquo;</button>
+            </div>
+            <div class="ref-toolbar-right">
+              <button type="button" class="ref-mode-sel" data-action="schedule-mode" data-mode="${ui.scheduleMode === 'day' ? 'week' : 'day'}">${ui.scheduleMode === 'day' ? 'Day' : 'Week'}</button>
+              <button type="button" class="btn primary" data-action="add-event">${ic('plus')}Agregar clase</button>
+            </div>
+          </div>
+
+          <div class="ref-grid-card">
+            <div class="ref-grid-inner">
+              <div>
+                <div class="ref-corner"></div>
+                <div class="ref-hours-col" style="height:${gridHeight}px">
+                  ${hoursList.map((m, idx) => `<span class="ref-hour-tick" style="top:${idx * pxPerHour}px">${esc(minToText(m))}</span>`).join('')}
+                </div>
+              </div>
+              ${colsHtml}
+            </div>
+          </div>
+
+          <div class="ref-syllabus-sec">
+            <div class="ref-syllabus-head">
+              <h3>Asignaturas programadas</h3>
+              <button type="button" class="btn ghost" data-action="nav" data-view="plan">Ver malla</button>
+            </div>
+            <div class="ref-syllabus-grid">${syllabusCards || '<p class="muted">Aún no hay asignaturas en el horario.</p>'}</div>
+          </div>
+        </div>
+
+        <aside class="ref-side">
+          <div class="ref-search-box">
+            <input id="refScheduleSearch" type="search" placeholder="Buscar clase o aula…" value="${esc(ui.scheduleSearch || '')}">
+          </div>
+          <div class="ref-side-box">
+            <div class="ref-mini-top">
+              <span>${monthsEn[calMonth]} ${calYear}</span>
+              <div>
+                <button type="button" class="ref-arr-btn" data-action="schedule-prev-week">&lsaquo;</button>
+                <button type="button" class="ref-arr-btn" data-action="schedule-next-week">&rsaquo;</button>
+              </div>
+            </div>
+            <div class="ref-mhead">
+              <span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span>
+            </div>
+            <div class="ref-mgrid">${miniCells.join('')}</div>
+          </div>
+          <div class="ref-side-box">
+            <div class="ref-agenda-title">Agenda semanal</div>
+            ${agendaGroupsHtml || '<p class="muted">Sin clases registradas.</p>'}
+          </div>
+        </aside>
+      </div>
+    `;
+  }
   function openEventModal(eventId = null, defaultDay = 0, defaultHour = '', presetKey='') {
     const existing=eventId!=null?state.events.find(e=>String(e.id)===String(eventId)):null;
     const owner=existing?scheduleEventCareer(existing):scheduleCareerIndex();
