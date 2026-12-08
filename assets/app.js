@@ -147,6 +147,41 @@ window.RutaBloqueoRequisitosActivo = true;
     });
     if (!response.ok) throw new Error('No se pudo guardar la foto en JSON');
   }
+  async function comprimirFotoPerfil(file, maxBase64Bytes = 1000000) {
+    const maxBlobBytes = Math.floor((maxBase64Bytes - 64) * 3 / 4);
+    const imgUrl = URL.createObjectURL(file);
+    try {
+      const img = await new Promise((resolve, reject) => {
+        const el = new Image();
+        el.onload = () => resolve(el);
+        el.onerror = () => reject(new Error('No se pudo leer la imagen seleccionada.'));
+        el.src = imgUrl;
+      });
+      const baseMax = 960;
+      const baseScale = Math.min(1, baseMax / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d');
+      const scales = [1, 0.85, 0.7, 0.55, 0.4];
+      const qualities = [0.85, 0.75, 0.65, 0.55, 0.45, 0.35];
+
+      for (const s of scales) {
+        const w = Math.max(120, Math.round(img.naturalWidth * baseScale * s));
+        const h = Math.max(120, Math.round(img.naturalHeight * baseScale * s));
+        canvas.width = w;
+        canvas.height = h;
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+        for (const q of qualities) {
+          const blob = await new Promise(res => canvas.toBlob(res, 'image/jpeg', q));
+          if (blob && blob.size <= maxBlobBytes) return blob;
+        }
+      }
+      throw new Error('No se pudo comprimir la foto por debajo de 1 MB.');
+    } finally {
+      URL.revokeObjectURL(imgUrl);
+    }
+  }
   function fotoDeJSON(dataUrl) {
     if (!dataUrl || !/^data:image\/(png|jpeg|webp);base64,/.test(dataUrl)) return null;
     const [header, base64] = dataUrl.split(',');
@@ -275,14 +310,15 @@ window.RutaBloqueoRequisitosActivo = true;
       feedback('Selecciona una imagen PNG, JPG o WEBP.');
       return;
     }
-    if (file.size > 8 * 1024 * 1024) {
-      feedback('Selecciona una imagen de hasta 8 MB.');
+    if (file.size > 15 * 1024 * 1024) {
+      feedback('Selecciona una imagen de hasta 15 MB.');
       return;
     }
     queuePhotoUpdate(async()=>{
-      await guardarFotoServidor(file);
-      await mediaPut(AVATAR_KEY,file);
-      updateAvatar(file);
+      const comprimida = await comprimirFotoPerfil(file);
+      await guardarFotoServidor(comprimida);
+      await mediaPut(AVATAR_KEY, comprimida);
+      updateAvatar(comprimida);
     },'Foto actualizada');
   });
   q('removeProfilePhoto').addEventListener('click',()=>queuePhotoUpdate(async()=>{

@@ -480,7 +480,7 @@ def guardar_perfil(usuario_id, changes):
                 profile[key] = str(changes[key] or '')[:limit]
         if 'foto_base64' in changes:
             foto = changes['foto_base64']
-            if foto is not None and (not isinstance(foto, str) or len(foto) > 11_200_000 or not re.fullmatch(r'data:image/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=]+', foto)):
+            if foto is not None and (not isinstance(foto, str) or len(foto) > 1_048_576 or not re.fullmatch(r'data:image/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=]+', foto)):
                 raise ValueError('Imagen de perfil no válida o demasiado grande')
             profile['foto_base64'] = foto
         sb_patch('usuarios', {'perfil': profile, 'actualizado_en': _iso_utc()}, id=f'eq.{usuario_id}')
@@ -497,7 +497,7 @@ def guardar_perfil(usuario_id, changes):
                 profile[key] = str(changes[key] or '')[:limit]
         if 'foto_base64' in changes:
             foto = changes['foto_base64']
-            if foto is not None and (not isinstance(foto, str) or len(foto) > 11_200_000 or not re.fullmatch(r'data:image/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=]+', foto)):
+            if foto is not None and (not isinstance(foto, str) or len(foto) > 1_048_576 or not re.fullmatch(r'data:image/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=]+', foto)):
                 raise ValueError('Imagen de perfil no válida o demasiado grande')
             profile['foto_base64'] = foto
         data['perfil'] = profile
