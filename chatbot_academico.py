@@ -27,6 +27,52 @@ from grafo_requisitos import crear_grafo, dependientes_directas, requisitos_pend
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
 GEMINI_MODEL = "gemini-3.5-flash-lite"
 
+GEMINI_FALLBACK_MODELS = [
+    "gemini-2.5-flash",
+    "gemini-2.5-flash-lite",
+    "gemini-2.0-flash",
+]
+
+
+def _llamar_gemini_con_respaldo(clave: str, payload: dict, timeout: int = 30) -> dict:
+    modelos = []
+    for m in [GEMINI_MODEL, *GEMINI_FALLBACK_MODELS]:
+        if m and m not in modelos:
+            modelos.append(m)
+
+    ultimo_codigo = None
+    ultimo_detalle = ""
+    datos = json.dumps(payload).encode("utf-8")
+
+    for modelo in modelos:
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{modelo}:generateContent?key={clave}"
+        for intento in range(2):
+            req = urllib.request.Request(
+                url,
+                data=datos,
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            try:
+                with urllib.request.urlopen(req, timeout=timeout) as resp:
+                    return json.loads(resp.read().decode("utf-8"))
+            except urllib.error.HTTPError as e:
+                ultimo_codigo = e.code
+                ultimo_detalle = e.read().decode("utf-8", errors="ignore")
+                if e.code in (429, 503):
+                    time.sleep(0.8 * (intento + 1))
+                    continue
+                if e.code == 404:
+                    break
+                raise RuntimeError(f"Error de API ({e.code}): {ultimo_detalle[:180]}") from e
+            except urllib.error.URLError as e:
+                raise RuntimeError(f"No se pudo conectar con el servicio de IA: {e.reason}") from e
+
+    if ultimo_codigo in (429, 503):
+        raise RuntimeError("El servicio de IA tiene mucha demanda en este momento. Intenta de nuevo en unos segundos.")
+    raise RuntimeError(f"No se pudo obtener respuesta de la IA ({ultimo_codigo}): {ultimo_detalle[:180]}")
+
+
 VISTAS_VALIDAS = {
     "inicio", "plan", "notas", "horario", "recom", "req", "shared",
     "prog", "estudio", "mapa", "graduacion", "riesgos", "perfil", "rendimiento",
@@ -273,27 +319,12 @@ def consultar_chatbot(mensaje_usuario: str, historial: list, usuario: dict, perf
         "generationConfig": {"temperature": 0.4, "maxOutputTokens": 1200},
     }
 
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent?key={clave}"
-    req = urllib.request.Request(
-        url,
-        data=json.dumps(payload).encode("utf-8"),
-        headers={"Content-Type": "application/json"},
-        method="POST",
-    )
-
-    try:
-        with urllib.request.urlopen(req, timeout=30) as resp:
-            body = json.loads(resp.read().decode("utf-8"))
-            candidatos = body.get("candidates") or []
-            if not candidatos:
-                raise RuntimeError("El modelo no devolvió una respuesta válida.")
-            partes = candidatos[0].get("content", {}).get("parts") or []
-            return "".join(p.get("text", "") for p in partes).strip()
-    except urllib.error.HTTPError as e:
-        detalle = e.read().decode("utf-8", errors="ignore")
-        raise RuntimeError(f"Error de API ({e.code}): {detalle[:200]}") from e
-    except urllib.error.URLError as e:
-        raise RuntimeError(f"No se pudo conectar con el servicio de IA: {e.reason}") from e
+    body = _llamar_gemini_con_respaldo(clave, payload, timeout=30)
+    candidatos = body.get("candidates") or []
+    if not candidatos:
+        raise RuntimeError("El modelo no devolvió una respuesta válida.")
+    partes = candidatos[0].get("content", {}).get("parts") or []
+    return "".join(p.get("text", "") for p in partes).strip()
 
 
 def _aplicar_notas_convalidadas(state: dict, recs: list, ci: int, key: str, cortes: list):
@@ -758,21 +789,12 @@ def estandarizar_plan_con_ia(texto_pdf: str, nombre_archivo: str = "", api_key: 
         "contents": [{"role": "user", "parts": [{"text": prompt}]}],
         "generationConfig": {"temperature": 0.1, "maxOutputTokens": 8192, "responseMimeType": "application/json"},
     }
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent?key={clave}"
-    req = urllib.request.Request(
-        url,
-        data=json.dumps(payload).encode("utf-8"),
-        headers={"Content-Type": "application/json"},
-        method="POST",
-    )
-
     try:
-        with urllib.request.urlopen(req, timeout=45) as resp:
-            body = json.loads(resp.read().decode("utf-8"))
-            partes = (body.get("candidates") or [{}])[0].get("content", {}).get("parts") or []
-            raw_json = "".join(p.get("text", "") for p in partes).strip()
-            raw_json = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw_json, flags=re.IGNORECASE).strip()
-            data = json.loads(raw_json)
+        body = _llamar_gemini_con_respaldo(clave, payload, timeout=45)
+        partes = (body.get("candidates") or [{}])[0].get("content", {}).get("parts") or []
+        raw_json = "".join(p.get("text", "") for p in partes).strip()
+        raw_json = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw_json, flags=re.IGNORECASE).strip()
+        data = json.loads(raw_json)
     except Exception as e:
         return {
             "estandarizable": False,
