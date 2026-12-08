@@ -3586,12 +3586,16 @@ html[data-ra-mode="dark"] .ra-plan-tab.is-active {
 }
 .ref-ev-resize {
   position: absolute;
-  left: 6px;
-  right: 6px;
+  left: 0;
+  right: 0;
   bottom: 0;
-  height: 8px;
-  cursor: ns-resize;
-  border-radius: 0 0 6px 6px;
+  height: 14px;
+  z-index: 5;
+  cursor: ns-resize !important;
+  border-radius: 0 0 8px 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 .ref-ev-resize::after {
   content: "";

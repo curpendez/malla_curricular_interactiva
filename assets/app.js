@@ -3391,8 +3391,8 @@ window.PlanParser = (() => {
       }).join('');
 
       return `
-        <div class="ref-day-col ${isSelected ? 'is-active' : ''}" data-action="schedule-day" data-day="${dIdx}">
-          <div class="ref-day-col-head">
+        <div class="ref-day-col ${isSelected ? 'is-active' : ''}">
+          <div class="ref-day-col-head" data-action="schedule-day" data-day="${dIdx}" style="cursor:pointer">
             <span class="ref-day-num">${dDate.getDate()}</span>
             <span class="ref-day-lbl">${dayNamesShort[dIdx]}</span>
           </div>
@@ -3485,7 +3485,7 @@ window.PlanParser = (() => {
         .ref-hours-col{position:relative;border-right:1px solid #eef2f6}
         .ref-hour-tick{position:absolute;left:0;right:6px;text-align:right;font-size:11px;color:#94a3b8;transform:translateY(-50%)}
         .ref-day-canvas{position:relative;border-left:1px solid #f1f5f9;background-image:repeating-linear-gradient(to bottom,transparent 0,transparent ${pxPerHour - 1}px,#f1f5f9 ${pxPerHour - 1}px,#f1f5f9 ${pxPerHour}px)}
-        .ref-ev-block{position:absolute;left:4px;right:4px;border:none;border-radius:8px;padding:5px 7px;text-align:left;cursor:pointer;display:flex;flex-direction:column;justify-content:space-between;overflow:hidden}
+        .ref-ev-block{position:absolute;left:4px;right:4px;border:none;border-radius:8px;padding:5px 7px 14px;text-align:left;cursor:grab;display:flex;flex-direction:column;justify-content:space-between;overflow:hidden}
         .ref-ev-code{font-size:10px;font-weight:800;opacity:.85}
         .ref-ev-title{font-size:11.5px;font-weight:800;line-height:1.15}
         .ref-ev-sub{font-size:10px;opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -3702,7 +3702,7 @@ window.PlanParser = (() => {
     window.__raScheduleGridBound = true;
 
     const toMin = t => {
-      const m = /^(\d{1,2}):(\d{2})$/.exec(String(t || ''));
+      const m = /^(\d{1,2}):(\d{2})/.exec(String(t || ''));
       return m ? (+m[1] * 60 + +m[2]) : null;
     };
     const toStr = n => {
@@ -3713,13 +3713,13 @@ window.PlanParser = (() => {
     let suppressClickUntil = 0;
 
     document.addEventListener('click', e => {
-      if (Date.now() < suppressClickUntil && e.target.closest('.ref-ev-block, .ref-day-col')) {
+      if (Date.now() < suppressClickUntil && e.target.closest('.ref-ev-block, .ref-day-canvas')) {
         e.preventDefault();
         e.stopImmediatePropagation();
       }
     }, true);
 
-    // Doble clic en espacio vacío del calendario para añadir clase
+    // Doble clic en espacio vacío del calendario -> modal de confirmación para añadir clase
     document.addEventListener('dblclick', e => {
       if (e.target.closest('.ref-ev-block')) return;
       const canvas = e.target.closest('.ref-day-canvas');
@@ -3734,12 +3734,23 @@ window.PlanParser = (() => {
       const snappedMin = Math.min(22 * 60 + 30, Math.max(earliest, Math.round((earliest + (relY / pxPerHour) * 60) / 15) * 15));
       const startStr = toStr(snappedMin);
 
-      if (confirm(`¿Quieres añadir una clase el ${DAYS[dIdx]} a las ${startStr}?`)) {
+      openModal(`
+        ${modalHead('¿Añadir una clase?', `${DAYS[dIdx]} a las ${startStr}`)}
+        <div class="m-body">
+          <p style="margin:0;font-size:14px;line-height:1.5;">¿Deseas agregar una de tus materias en curso el <b>${DAYS[dIdx]}</b> iniciando a las <b>${startStr}</b>?</p>
+        </div>
+        <div class="m-foot">
+          <button type="button" class="btn ghost" data-action="close">No, cancelar</button>
+          <button type="button" class="btn primary" id="raConfirmAddSlot">${ic('plus')}Sí, añadir clase</button>
+        </div>
+      `);
+      document.getElementById('raConfirmAddSlot')?.addEventListener('click', () => {
+        closeModal();
         openEventModal(null, dIdx, startStr);
-      }
+      });
     });
 
-    // Arrastrar para mover de día/hora o estirar el borde inferior para cambiar duración
+    // Arrastrar para mover de día/hora o estirar el borde inferior para ajustar duración
     document.addEventListener('pointerdown', e => {
       if (e.button !== 0) return;
       const resizeHandle = e.target.closest('.ref-ev-resize');
@@ -3757,6 +3768,8 @@ window.PlanParser = (() => {
       if (origStart === null || origEnd === null || origEnd <= origStart) return;
 
       const mode = resizeHandle ? 'resize' : 'move';
+      if (mode === 'resize') e.preventDefault();
+
       const earliest = Number(canvas.dataset.earliest) || 480;
       const pxPerHour = Number(canvas.dataset.pxPerHour) || 58;
       const duration = origEnd - origStart;
@@ -3772,10 +3785,12 @@ window.PlanParser = (() => {
       const timeEl = block.querySelector('.ref-ev-time');
 
       const onMove = mv => {
-        if (!dragging && Math.hypot(mv.clientX - startX, mv.clientY - startY) < 5) return;
+        const dist = Math.hypot(mv.clientX - startX, mv.clientY - startY);
+        if (!dragging && dist < 4) return;
         if (!dragging) {
           dragging = true;
           block.classList.add('is-dragging');
+          document.body.style.userSelect = 'none';
         }
         mv.preventDefault();
 
@@ -3812,11 +3827,12 @@ window.PlanParser = (() => {
         window.removeEventListener('pointermove', onMove);
         window.removeEventListener('pointerup', onUp);
         window.removeEventListener('pointercancel', onUp);
+        document.body.style.userSelect = '';
         lastHoveredCanvas?.classList.remove('is-drop-target');
         block.classList.remove('is-dragging');
 
         if (!dragging) return;
-        suppressClickUntil = Date.now() + 320;
+        suppressClickUntil = Date.now() + 380;
 
         ev.day = curDay;
         ev.start = toStr(curStart);
