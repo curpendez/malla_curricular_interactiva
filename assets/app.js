@@ -1122,7 +1122,7 @@ window.PlanParser = (() => {
   state.passGrade = 70;
    if (!['official2023','alternative'].includes(state.honorScale)) state.honorScale = 'official2023';
    state.includeCnvCra = state.includeCnvCra === true;
-  if (!['inicio','plan','notas','horario','recom','req','shared','prog','estudio','mapa','graduacion','riesgos','perfil','rendimiento'].includes(state.view)) state.view = state.careers.some(Boolean) ? 'plan' : 'inicio';
+  if (!['inicio','plan','notas','horario','recom','req','shared','prog','estudio','mapa','graduacion','riesgos','perfil','rendimiento','ajustes'].includes(state.view)) state.view = state.careers.some(Boolean) ? 'plan' : 'inicio';
 
   const collapsedKey='rutaAcademica.sidebar.collapsed.v1';
   try { if (localStorage.getItem(collapsedKey)==='1') document.body.classList.add('sidebar-collapsed'); } catch {}
@@ -2364,7 +2364,203 @@ window.PlanParser = (() => {
     graduacion: { title: 'Camino a graduación', sub: 'Materias pendientes, avance por semestre y requisitos por completar', render: viewGraduation },
     rendimiento: { title: 'Análisis de rendimiento', sub: 'Simulaciones con cantidades virtuales y mediciones reales de Python', render: viewRendimiento },
     riesgos: { title: 'Materias en riesgo', sub: 'Revisa tus parciales, alertas y la nota que necesitas para aprobar', render: viewAcademicRisks },
+    ajustes: { title: 'Ajustes', sub: 'Personaliza la paleta de colores, modo visual y preferencias de tu espacio académico', render: viewSettings },
   };
+
+  const RA_THEME_PRESETS = [
+    {
+      id: 'uam', name: 'Institucional', desc: 'Equilibrio clásico',
+      light: { accent: '#0f766e', progressBar: '#0d9488', card: '#ffffff', sidebar: '#f4f7f7', text: '#111827', border: '#dbe4e3', home: '#f8fafc', homeCard: '#ffffff', progress: '#e6f4f1' },
+      dark:  { accent: '#14b8a6', progressBar: '#2dd4bf', card: '#161b22', sidebar: '#11161d', text: '#e6edf3', border: '#2d333b', home: '#0d1117', homeCard: '#161b22', progress: '#132a28' }
+    },
+    {
+      id: 'oceano', name: 'Océano', desc: 'Azul profundo y limpio',
+      light: { accent: '#1d4ed8', progressBar: '#2563eb', card: '#ffffff', sidebar: '#f0f5ff', text: '#0f172a', border: '#d7e3fc', home: '#f8fafc', homeCard: '#ffffff', progress: '#e0ecff' },
+      dark:  { accent: '#3b82f6', progressBar: '#60a5fa', card: '#131b2c', sidebar: '#0e1525', text: '#e2e8f0', border: '#24324d', home: '#0b1120', homeCard: '#131b2c', progress: '#172554' }
+    },
+    {
+      id: 'grafito', name: 'Grafito Minimal', desc: 'Sobrio en blanco y negro',
+      light: { accent: '#18181b', progressBar: '#27272a', card: '#ffffff', sidebar: '#f4f4f5', text: '#18181b', border: '#e4e4e7', home: '#fafafa', homeCard: '#ffffff', progress: '#e4e4e7' },
+      dark:  { accent: '#a1a1aa', progressBar: '#d4d4d8', card: '#18181b', sidebar: '#121215', text: '#f4f4f5', border: '#27272a', home: '#09090b', homeCard: '#18181b', progress: '#27272a' }
+    },
+    {
+      id: 'bosque', name: 'Bosque', desc: 'Verde natural relajado',
+      light: { accent: '#15803d', progressBar: '#16a34a', card: '#ffffff', sidebar: '#f1f8f3', text: '#142419', border: '#d6e9dc', home: '#f7fbf8', homeCard: '#ffffff', progress: '#dcfce7' },
+      dark:  { accent: '#22c55e', progressBar: '#4ade80', card: '#131e18', sidebar: '#0d1611', text: '#e7f4eb', border: '#23382c', home: '#0a110d', homeCard: '#131e18', progress: '#143320' }
+    },
+    {
+      id: 'amatista', name: 'Amatista', desc: 'Violeta moderno',
+      light: { accent: '#6d28d9', progressBar: '#7c3aed', card: '#ffffff', sidebar: '#f6f3ff', text: '#1e1633', border: '#e4dcfb', home: '#faf8ff', homeCard: '#ffffff', progress: '#ede9fe' },
+      dark:  { accent: '#8b5cf6', progressBar: '#a78bfa', card: '#1a1626', sidebar: '#13101d', text: '#ede9fe', border: '#2f2745', home: '#0f0c18', homeCard: '#1a1626', progress: '#271d42' }
+    },
+    {
+      id: 'terracota', name: 'Terracota', desc: 'Cálido y editorial',
+      light: { accent: '#c2410c', progressBar: '#ea580c', card: '#fffdfb', sidebar: '#fbf4ef', text: '#231712', border: '#eedcd0', home: '#fdf8f4', homeCard: '#fffdfb', progress: '#ffedd5' },
+      dark:  { accent: '#f97316', progressBar: '#fb923c', card: '#1f1714', sidebar: '#17110e', text: '#f7ece6', border: '#382923', home: '#120d0b', homeCard: '#1f1714', progress: '#3b2114' }
+    }
+  ];
+
+  function viewSettings() {
+    const prefs = window.RutaPalette?.get?.() || { mode: 'light', profiles: { light: {}, dark: {} } };
+    const mode = prefs.mode === 'dark' ? 'dark' : 'light';
+    const p = prefs.profiles?.[mode] || {};
+    const fields = [
+      ['accent', 'Color principal / acento'],
+      ['progressBar', 'Barras y destacados'],
+      ['card', 'Fondo de tarjetas'],
+      ['sidebar', 'Menú lateral'],
+      ['text', 'Texto principal'],
+      ['border', 'Bordes y divisores'],
+    ];
+    return `
+      <div class="ra-settings-wrap" id="raSettingsView">
+        <section class="ra-set-card">
+          <div class="ra-set-head">
+            <div>
+              <span class="ra-set-kicker">PERSONALIZACIÓN</span>
+              <h3>Apariencia y paleta de colores</h3>
+              <p>Adapta toda la interfaz a tu estilo. Los cambios se guardan automáticamente en tu navegador.</p>
+            </div>
+            <div class="ra-mode-pills" role="group" aria-label="Modo de color">
+              <button type="button" class="ra-mode-pill ${mode === 'light' ? 'is-active' : ''}" data-set-mode="light">Modo claro</button>
+              <button type="button" class="ra-mode-pill ${mode === 'dark' ? 'is-active' : ''}" data-set-mode="dark">Modo oscuro</button>
+            </div>
+          </div>
+
+          <div class="ra-set-block">
+            <h4>Paletas recomendadas</h4>
+            <div class="ra-preset-grid">
+              ${RA_THEME_PRESETS.map(pr => {
+                const c = pr[mode];
+                return `<button type="button" class="ra-preset-item" data-set-preset="${pr.id}">
+                  <span class="ra-preset-dots">
+                    <i style="background:${c.accent}"></i>
+                    <i style="background:${c.progressBar}"></i>
+                    <i style="background:${c.card}"></i>
+                    <i style="background:${c.sidebar}"></i>
+                  </span>
+                  <span class="ra-preset-meta"><b>${esc(pr.name)}</b><small>${esc(pr.desc)}</small></span>
+                </button>`;
+              }).join('')}
+            </div>
+          </div>
+
+          <div class="ra-set-block">
+            <div class="ra-set-row-head">
+              <h4>Ajuste fino de colores (${mode === 'dark' ? 'modo oscuro' : 'modo claro'})</h4>
+              <button type="button" class="btn ghost" data-set-reset>Restablecer originales</button>
+            </div>
+            <div class="ra-color-grid">
+              ${fields.map(([key, label]) => `
+                <label class="ra-color-field">
+                  <span><b>${label}</b><small data-set-hex="${key}">${esc(String(p[key] || '#0f766e').toUpperCase())}</small></span>
+                  <input type="color" data-set-color="${key}" value="${esc(p[key] || '#0f766e')}">
+                </label>
+              `).join('')}
+            </div>
+          </div>
+
+          <div class="ra-set-block">
+            <h4>Importar o exportar tu propia paleta</h4>
+            <p class="ra-set-hint">Pega códigos HEX (ej. <code>#0f766e, #14b8a6, #ffffff, #f1f5f9, #0f172a</code>), un enlace de <b>Coolors</b> o un archivo JSON de paleta.</p>
+            <textarea id="raPaletteImportInput" class="ra-set-textarea" rows="3" placeholder="Ej: https://coolors.co/264653-2a9d8f-e9c46a-f4a261-e76f51  o  #1d4ed8, #3b82f6, #ffffff, #f8fafc, #0f172a"></textarea>
+            <div class="ra-set-actions">
+              <button type="button" class="btn primary" data-set-import>Importar paleta</button>
+              <label class="btn ghost ra-file-btn">Cargar archivo (.json / .txt)<input type="file" id="raPaletteFileInput" accept=".json,.txt,.css" hidden></label>
+              <button type="button" class="btn ghost" data-set-export>Exportar paleta (.json)</button>
+            </div>
+          </div>
+        </section>
+      </div>
+    `;
+  }
+
+  (function setupSettingsInteractions() {
+    if (window.__raSettingsBound) return;
+    window.__raSettingsBound = true;
+
+    document.addEventListener('click', e => {
+      const root = e.target.closest('#raSettingsView');
+      if (!root || !window.RutaPalette) return;
+
+      const modeBtn = e.target.closest('[data-set-mode]');
+      if (modeBtn) {
+        window.RutaPalette.setMode(modeBtn.dataset.setMode);
+        render();
+        return;
+      }
+
+      const presetBtn = e.target.closest('[data-set-preset]');
+      if (presetBtn) {
+        const pr = RA_THEME_PRESETS.find(x => x.id === presetBtn.dataset.setPreset);
+        if (pr) {
+          const mode = window.RutaPalette.get().mode === 'dark' ? 'dark' : 'light';
+          window.RutaPalette.update(pr[mode], mode);
+          render();
+          toast(`Paleta «${pr.name}» aplicada`);
+        }
+        return;
+      }
+
+      if (e.target.closest('[data-set-reset]')) {
+        window.RutaPalette.reset();
+        render();
+        toast('Colores restablecidos a los valores originales');
+        return;
+      }
+
+      if (e.target.closest('[data-set-import]')) {
+        const input = document.getElementById('raPaletteImportInput');
+        const raw = (input?.value || '').trim();
+        if (!raw) { toast('Pega una lista de colores HEX, un enlace de Coolors o un JSON.', 'err'); return; }
+        const res = window.RutaPalette.importPalette(raw);
+        if (!res.ok) { toast(res.error || 'No se pudieron leer colores válidos.', 'err'); return; }
+        render();
+        toast(`Paleta importada (${res.count} colores aplicados)`);
+        return;
+      }
+
+      if (e.target.closest('[data-set-export]')) {
+        const json = window.RutaPalette.exportPalette();
+        const blob = new Blob([json], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'paleta-ruta-academica.json';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        toast('Paleta exportada en formato JSON');
+      }
+    });
+
+    document.addEventListener('input', e => {
+      const colorInput = e.target.closest('#raSettingsView [data-set-color]');
+      if (!colorInput || !window.RutaPalette) return;
+      const key = colorInput.dataset.setColor;
+      const val = colorInput.value;
+      window.RutaPalette.update({ [key]: val });
+      const hexLabel = document.querySelector(`#raSettingsView [data-set-hex="${key}"]`);
+      if (hexLabel) hexLabel.textContent = val.toUpperCase();
+    });
+
+    document.addEventListener('change', async e => {
+      const fileInput = e.target.closest('#raPaletteFileInput');
+      if (!fileInput || !fileInput.files?.[0] || !window.RutaPalette) return;
+      try {
+        const text = await fileInput.files[0].text();
+        const res = window.RutaPalette.importPalette(text);
+        if (!res.ok) { toast(res.error || 'Archivo de paleta inválido.', 'err'); return; }
+        render();
+        toast(`Paleta importada desde archivo (${res.count} colores)`);
+      } catch {
+        toast('No se pudo leer el archivo seleccionado.', 'err');
+      } finally {
+        fileInput.value = '';
+      }
+    });
+  })();
 
   function renderOfficialCatalog() {
     return `<section class="uam-catalog" aria-label="Biblioteca de planes de estudio integrados">
@@ -5062,7 +5258,8 @@ window.PlanParser = (() => {
     ];
     const navGroup = (label, items) => `<span class="nav-label">${label}</span>` + items.map(([v, i, l, b]) =>
       `<button class="${state.view === v ? 'on' : ''}" data-action="nav" data-view="${v}" title="${esc(l)}" aria-label="${esc(l)}" aria-current="${state.view === v ? 'page' : 'false'}">${ic(i)}<span>${l}</span>${b ? `<span class="badge">${b}</span>` : ''}</button>`).join('');
-    const logoutBtn = `<div class="ra-nav-sep"></div><button type="button" class="ra-logout-menu-btn" data-action="logout" title="Cerrar sesión" aria-label="Cerrar sesión"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg><span>Cerrar sesión</span></button>`;
+    const settingsBtn = `<div class="ra-nav-sep"></div><button type="button" class="${state.view === 'ajustes' ? 'on' : ''}" data-action="nav" data-view="ajustes" title="Ajustes" aria-label="Ajustes" aria-current="${state.view === 'ajustes' ? 'page' : 'false'}"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span>Ajustes</span></button>`;
+    const logoutBtn = settingsBtn + `<button type="button" class="ra-logout-menu-btn" data-action="logout" title="Cerrar sesión" aria-label="Cerrar sesión"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg><span>Cerrar sesión</span></button>`;
     $('#nav').innerHTML = navGroup('Planificación', navMain) + navGroup('Seguimiento', navTracking) + navGroup('Plan de estudios', navTools) + logoutBtn;
     const collapseBtn=document.querySelector('.sidebar-collapse-toggle');
     if(collapseBtn){const closed=document.body.classList.contains('sidebar-collapsed');collapseBtn.setAttribute('aria-expanded',String(!closed));collapseBtn.setAttribute('aria-label',closed?'Ampliar menú lateral':'Contraer menú lateral');collapseBtn.title=closed?'Ampliar menú lateral':'Contraer menú lateral';}
@@ -5089,7 +5286,7 @@ window.PlanParser = (() => {
     $('#viewTitle').textContent = V.title;
     $('#viewSub').textContent = V.sub;
     const ctx = $('#viewContext');
-    if (ctx) { ctx.hidden = !c || ['inicio', 'perfil', 'shared'].includes(state.view); ctx.textContent = ctx.hidden ? '' : c.name; }
+    if (ctx) { ctx.hidden = !c || ['inicio', 'perfil', 'shared', 'ajustes'].includes(state.view); ctx.textContent = ctx.hidden ? '' : c.name; }
     $('#topRight').innerHTML = `<button class="global-search-btn" data-action="global-search" aria-label="Buscar en toda la aplicación" title="Buscar en toda la app (Ctrl/Cmd + K)">${ic('search')}<span>Buscar</span><kbd aria-hidden="true">${/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K'}</kbd></button>`;
   }
 
@@ -5670,7 +5867,81 @@ document.getElementById('routeThemeToggle').addEventListener('click',()=>setMode
 document.getElementById('raPaletteReset')?.addEventListener('click',()=>{prefs.profiles[prefs.mode]={...D[prefs.mode]};apply();save()});
 document.getElementById('raPaletteBlack')?.addEventListener('click',()=>{prefs.profiles[prefs.mode].text=D[prefs.mode].text;apply();save()});
 document.addEventListener('ra:palette-reapply',()=>apply());
-window.RutaPalette={get:()=>JSON.parse(JSON.stringify(prefs)),setMode,apply};
+function update(patch, targetMode){
+ const m=(targetMode==='dark'||targetMode==='light')?targetMode:prefs.mode;
+ if(!patch||typeof patch!=='object')return;
+ const allowed=Object.keys(D[m]);
+ allowed.forEach(k=>{if(valid(patch[k]))prefs.profiles[m][k]=patch[k].toLowerCase()});
+ apply();save();
+}
+function reset(targetMode){
+ const m=(targetMode==='dark'||targetMode==='light')?targetMode:prefs.mode;
+ prefs.profiles[m]={...D[m]};
+ apply();save();
+}
+function importPalette(raw, targetMode){
+ const text=String(raw||'').trim();
+ if(!text)return {ok:false,error:'Entrada vacía.'};
+ const m=(targetMode==='dark'||targetMode==='light')?targetMode:prefs.mode;
+ // 1. Intentar formato JSON completo o parcial
+ if(text.startsWith('{')){
+   try{
+     const parsed=JSON.parse(text);
+     let applied=0;
+     if(parsed.profiles && (parsed.profiles.light||parsed.profiles.dark)){
+       ['light','dark'].forEach(modeKey=>{
+         if(parsed.profiles[modeKey] && typeof parsed.profiles[modeKey]==='object'){
+           Object.keys(D[modeKey]).forEach(k=>{
+             if(valid(parsed.profiles[modeKey][k])){prefs.profiles[modeKey][k]=parsed.profiles[modeKey][k].toLowerCase();applied++;}
+           });
+         }
+       });
+       if(parsed.mode==='dark'||parsed.mode==='light')prefs.mode=parsed.mode;
+       if(applied>0){apply();save();return {ok:true,count:applied};}
+     }
+     Object.keys(D[m]).forEach(k=>{
+       if(valid(parsed[k])){prefs.profiles[m][k]=parsed[k].toLowerCase();applied++;}
+     });
+     if(applied>0){apply();save();return {ok:true,count:applied};}
+   }catch{}
+ }
+ // 2. Extraer colores HEX desde Coolors URL o lista de códigos
+ let hexes=[];
+ const coolorsMatch=text.match(/coolors\.co\/(?:palette\/)?([0-9a-fA-F-]{6,})/i);
+ if(coolorsMatch){
+   hexes=coolorsMatch[1].split('-').map(h=>'#'+h.toLowerCase()).filter(valid);
+ }else{
+   const matches=text.match(/#?[0-9a-fA-F]{6}\b/g)||[];
+   hexes=[...new Set(matches.map(h=>(h.startsWith('#')?h:'#'+h).toLowerCase()).filter(valid))];
+ }
+ if(!hexes.length)return {ok:false,error:'No se encontraron códigos HEX válidos (ej. #0f766e).'};
+ // Ordenar según luminancia para asignar superficies y acentos de forma coherente
+ const byLum=[...hexes].sort((a,b)=>luminance(a)-luminance(b));
+ const accent=hexes[0];
+ const progressBar=hexes[1]||accent;
+ const patch={accent,progressBar};
+ if(hexes.length>=3){
+   if(m==='dark'){
+     patch.home=byLum[0];
+     patch.sidebar=byLum[0];
+     patch.card=byLum[1]||byLum[0];
+     patch.homeCard=patch.card;
+     patch.border=byLum[2]||mix(patch.card,'#ffffff',0.16);
+     patch.text=byLum[byLum.length-1];
+   }else{
+     patch.card=byLum[byLum.length-1];
+     patch.homeCard=patch.card;
+     patch.sidebar=byLum[byLum.length-2]||patch.card;
+     patch.home=patch.sidebar;
+     patch.text=byLum[0];
+     patch.border=mix(patch.card,patch.text,0.14);
+   }
+ }
+ update(patch,m);
+ return {ok:true,count:hexes.length};
+}
+function exportPalette(){return JSON.stringify({mode:prefs.mode,profiles:prefs.profiles},null,2);}
+window.RutaPalette={get:()=>JSON.parse(JSON.stringify(prefs)),setMode,apply,update,reset,importPalette,exportPalette};
 apply();save();
 })();
 

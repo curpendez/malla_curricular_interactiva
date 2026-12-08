@@ -3631,3 +3631,187 @@ html[data-ra-mode="dark"] .ra-dur-chip {
   border-color: #30363d;
   color: #e6edf3;
 }
+
+
+/* RA_SETTINGS_PERSONALIZATION */
+.ra-settings-wrap {
+  max-width: 960px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.ra-set-card {
+  background: var(--ra-card, var(--card-bg, #ffffff));
+  border: 1px solid var(--ra-border, var(--line, #e2e8f0));
+  border-radius: 18px;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+.ra-set-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+.ra-set-kicker {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--route-highlight, var(--ra-accent, #0f766e));
+  margin-bottom: 4px;
+}
+.ra-set-head h3 {
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--ra-text, var(--ink, #0f172a));
+}
+.ra-set-head p, .ra-set-hint {
+  font-size: 13px;
+  color: var(--route-muted, var(--muted, #64748b));
+  margin-top: 4px;
+}
+.ra-mode-pills {
+  display: inline-flex;
+  padding: 4px;
+  border-radius: 12px;
+  border: 1px solid var(--ra-border, var(--line, #e2e8f0));
+  background: var(--ra-soft, #f8fafc);
+  gap: 4px;
+}
+.ra-mode-pill {
+  padding: 7px 14px;
+  border-radius: 9px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--route-muted, #64748b);
+}
+.ra-mode-pill.is-active {
+  background: var(--route-solid, var(--ra-accent, #0f766e));
+  color: var(--route-on-solid, #ffffff);
+}
+.ra-set-block {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 18px;
+  border-top: 1px solid var(--ra-border, var(--line, #e2e8f0));
+}
+.ra-set-block h4 {
+  font-size: 14.5px;
+  font-weight: 750;
+  color: var(--ra-text, var(--ink, #0f172a));
+}
+.ra-set-row-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.ra-preset-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 10px;
+}
+.ra-preset-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid var(--ra-border, var(--line, #e2e8f0));
+  background: var(--ra-soft, #f8fafc);
+  text-align: left;
+  transition: transform 0.15s ease, border-color 0.15s ease;
+}
+.ra-preset-item:hover {
+  transform: translateY(-1px);
+  border-color: var(--ra-accent, #0f766e);
+}
+.ra-preset-dots {
+  display: grid;
+  grid-template-columns: repeat(2, 14px);
+  gap: 3px;
+  flex: none;
+}
+.ra-preset-dots i {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1px solid rgba(128, 128, 128, 0.25);
+}
+.ra-preset-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.ra-preset-meta b {
+  font-size: 13px;
+  color: var(--ra-text, var(--ink, #0f172a));
+}
+.ra-preset-meta small {
+  font-size: 11.5px;
+  color: var(--route-muted, #64748b);
+}
+.ra-color-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 10px;
+}
+.ra-color-field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--ra-border, var(--line, #e2e8f0));
+  background: var(--ra-soft, #f8fafc);
+}
+.ra-color-field span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.ra-color-field b {
+  font-size: 12.5px;
+  color: var(--ra-text, var(--ink, #0f172a));
+}
+.ra-color-field small {
+  font-size: 11px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--route-muted, #64748b);
+}
+.ra-color-field input[type="color"] {
+  width: 38px;
+  height: 32px;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  padding: 0;
+}
+.ra-set-textarea {
+  width: 100%;
+  padding: 11px 13px;
+  border-radius: 12px;
+  border: 1px solid var(--ra-border, var(--line, #cbd5e1));
+  background: var(--ra-page, #ffffff);
+  color: var(--ra-text, #0f172a);
+  font-size: 13px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  resize: vertical;
+}
+.ra-set-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.ra-file-btn {
+  cursor: pointer;
+}
