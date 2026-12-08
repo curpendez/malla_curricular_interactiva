@@ -3450,17 +3450,20 @@ body.ra-drawer-open #ra-drawer-backdrop { opacity: 1; pointer-events: auto; }
 .sidebar .nav button.ra-logout-menu-btn .ic { color: #f87171 !important; }
 .sidebar .nav button.ra-logout-menu-btn:hover { background: rgba(239, 68, 68, .14) !important; border-color: rgba(239, 68, 68, .28) !important; }
 
-
 /* RA_DARK_MODE_FIX */
+.ref-hour-tick:first-child {
+  transform: translateY(2px) !important;
+}
+
 html[data-ra-mode="dark"] .ref-grid-card,
 html[data-ra-mode="dark"] .ref-side-box,
 html[data-ra-mode="dark"] .ref-syl-card,
 html[data-ra-mode="dark"] .ra-cal-main,
 html[data-ra-mode="dark"] .ra-cal-card,
 html[data-ra-mode="dark"] .ra-mobile-fab {
-  background: var(--card-bg, #181c22) !important;
-  border-color: var(--line, #2a313c) !important;
-  color: var(--ink, #f1f5f9) !important;
+  background: #161b22 !important;
+  border-color: #2d333b !important;
+  color: #e6edf3 !important;
 }
 
 html[data-ra-mode="dark"] .ref-range-row,
@@ -3471,7 +3474,7 @@ html[data-ra-mode="dark"] .ref-mini-top,
 html[data-ra-mode="dark"] .ref-agenda-title,
 html[data-ra-mode="dark"] .ref-agenda-body strong,
 html[data-ra-mode="dark"] .ref-mcell {
-  color: var(--ink, #f1f5f9) !important;
+  color: #e6edf3 !important;
 }
 
 html[data-ra-mode="dark"] .ref-day-lbl,
@@ -3479,40 +3482,36 @@ html[data-ra-mode="dark"] .ref-hour-tick,
 html[data-ra-mode="dark"] .ref-syl-info small,
 html[data-ra-mode="dark"] .ref-agenda-date,
 html[data-ra-mode="dark"] .ref-agenda-time,
-html[data-ra-mode="dark"] .ref-agenda-body small {
-  color: var(--muted, #94a3b8) !important;
+html[data-ra-mode="dark"] .ref-agenda-body small,
+html[data-ra-mode="dark"] .ref-mhead span {
+  color: #8b949e !important;
 }
 
 html[data-ra-mode="dark"] .ref-mcell.is-dim {
-  color: #475569 !important;
+  color: #484f58 !important;
 }
 
 html[data-ra-mode="dark"] .ref-arr-btn,
 html[data-ra-mode="dark"] .ref-mode-sel,
-html[data-ra-mode="dark"] .ref-search-box input,
-html[data-ra-mode="dark"] input,
-html[data-ra-mode="dark"] select,
-html[data-ra-mode="dark"] textarea {
-  background: #11151b !important;
-  border-color: var(--line, #2a313c) !important;
-  color: var(--ink, #f1f5f9) !important;
+html[data-ra-mode="dark"] .ref-search-box input {
+  background: #0d1117 !important;
+  border-color: #30363d !important;
+  color: #e6edf3 !important;
 }
 
 html[data-ra-mode="dark"] .ref-day-col-head,
 html[data-ra-mode="dark"] .ref-corner,
 html[data-ra-mode="dark"] .ref-hours-col,
 html[data-ra-mode="dark"] .ref-day-canvas {
-  border-color: var(--line, #2a313c) !important;
+  border-color: #2d333b !important;
 }
 
 html[data-ra-mode="dark"] .ref-day-canvas {
-  background-image: repeating-linear-gradient(to bottom, transparent 0, transparent 57px, #2a313c 57px, #2a313c 58px) !important;
-}
-
-html[data-ra-mode="dark"] .panel,
-html[data-ra-mode="dark"] .card,
-html[data-ra-mode="dark"] .modal,
-html[data-ra-mode="dark"] .chat-msg,
-html[data-ra-mode="dark"] .bot-msg {
-  color: var(--ink, #f1f5f9);
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent 57px,
+    #2d333b 57px,
+    #2d333b 58px
+  ) !important;
 }
