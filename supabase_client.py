@@ -6,6 +6,8 @@ from urllib import error, parse, request
 
 def supabase_config():
     url = (os.environ.get('SUPABASE_URL') or '').strip().rstrip('/')
+    if url.endswith('/rest/v1'):
+        url = url[:-8]
     key = (
         os.environ.get('SUPABASE_SERVICE_ROLE_KEY')
         or os.environ.get('SUPABASE_KEY')
