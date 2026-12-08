@@ -122,9 +122,19 @@ def historial_login_usuario(usuario_id, limite=10):
         return listar_login(PILA_LOGIN, max(1, min(int(limite), 30)), usuario_id)
 
 
+DOMINIO_INSTITUCIONAL = '@uamv.edu.ni'
+
+
+def normalizar_correo(correo):
+    limpio = str(correo or '').strip().lower()
+    if limpio and '@' not in limpio:
+        limpio = f'{limpio}{DOMINIO_INSTITUCIONAL}'
+    return limpio
+
+
 def validar_registro(nombre, correo, clave):
     nombre = str(nombre or '').strip()
-    correo = str(correo or '').strip().lower()
+    correo = normalizar_correo(correo)
     if not 2 <= len(nombre) <= 80:
         raise ValueError('El nombre debe tener entre 2 y 80 caracteres.')
     if len(correo) > 254 or not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]{2,}', correo):
@@ -166,7 +176,7 @@ def registrar(nombre, correo, clave):
 
 
 def autenticar(correo, clave):
-    correo = str(correo or '').strip().lower()
+    correo = normalizar_correo(correo)
     if not re.fullmatch(r'[^\s@]+@uamv\.edu\.ni', correo):
         raise ValueError('Utilizá tu correo institucional @uamv.edu.ni.')
     with LOCK:

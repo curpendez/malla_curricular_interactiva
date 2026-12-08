@@ -7,7 +7,13 @@
   const API = `${BASE_API}/api/auth`;
   const $ = id => document.getElementById(id);
   let registro = false;
-  const emailValido = value => /^[^\s@]+@uamv\.edu\.ni$/i.test(value.trim());
+  const DOMINIO_INSTITUCIONAL = '@uamv.edu.ni';
+  const normalizarCorreo = value => {
+    const limpio = String(value || '').trim().toLowerCase();
+    if (!limpio) return '';
+    return limpio.includes('@') ? limpio : `${limpio}${DOMINIO_INSTITUCIONAL}`;
+  };
+  const emailValido = value => /^[^\s@]+@uamv\.edu\.ni$/i.test(normalizarCorreo(value));
 
   function mostrarMensaje(texto, tipo = 'error') {
     const el = $('feedback');
@@ -49,9 +55,9 @@
 
   $('authForm').addEventListener('submit', async event => {
     event.preventDefault();
-    const correo = $('correo').value.trim().toLowerCase();
+    const correo = normalizarCorreo($('correo').value);
     const clave = $('clave').value;
-    if (!emailValido(correo)) return mostrarMensaje('Introduce tu correo institucional completo, terminado en @uamv.edu.ni.');
+    if (!emailValido(correo)) return mostrarMensaje('Introduce tu usuario institucional o tu correo terminado en @uamv.edu.ni.');
     if (!clave) return mostrarMensaje('Introduce tu contraseña.');
     if (registro && (clave.length < 6 || clave.length > 128)) return mostrarMensaje('Tu contraseña debe tener entre 6 y 128 caracteres.');
     const payload = {correo, clave};
