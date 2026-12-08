@@ -13,7 +13,8 @@
     if (!limpio) return '';
     return limpio.includes('@') ? limpio : `${limpio}${DOMINIO_INSTITUCIONAL}`;
   };
-  const emailValido = value => /^[^\s@]+@uamv\.edu\.ni$/i.test(normalizarCorreo(value));
+  const emailRegistroValido = value => /^[^\s@]+@uamv\.edu\.ni$/i.test(String(value || '').trim().toLowerCase());
+  const emailLoginValido = value => /^[^\s@]+@uamv\.edu\.ni$/i.test(normalizarCorreo(value));
 
   function mostrarMensaje(texto, tipo = 'error') {
     const el = $('feedback');
@@ -31,6 +32,10 @@
     $('submitBtn').textContent = crear ? 'Crear cuenta' : 'Ingresar';
     $('accountPrompt').textContent = crear ? '¿Ya tienes una cuenta?' : '¿Aún no tienes una cuenta?';
     $('switchMode').textContent = crear ? 'Iniciar sesión' : 'Crear cuenta';
+    const correoInput = $('correo');
+    const emailHelp = $('emailHelp');
+    if (correoInput) correoInput.placeholder = crear ? 'usuario@uamv.edu.ni' : 'usuario o usuario@uamv.edu.ni';
+    if (emailHelp) emailHelp.textContent = crear ? 'Obligatorio incluir @uamv.edu.ni al crear tu cuenta' : 'Escribe tu usuario o correo institucional (@uamv.edu.ni es opcional)';
     $('nombre').required = crear;
     $('clave').autocomplete = crear ? 'new-password' : 'current-password';
     $('clave').value = '';
@@ -55,9 +60,11 @@
 
   $('authForm').addEventListener('submit', async event => {
     event.preventDefault();
-    const correo = normalizarCorreo($('correo').value);
+    const correoBruto = $('correo').value.trim().toLowerCase();
+    const correo = registro ? correoBruto : normalizarCorreo(correoBruto);
     const clave = $('clave').value;
-    if (!emailValido(correo)) return mostrarMensaje('Introduce tu usuario institucional o tu correo terminado en @uamv.edu.ni.');
+    if (registro && !emailRegistroValido(correoBruto)) return mostrarMensaje('Para crear tu cuenta debes escribir tu correo completo terminado en @uamv.edu.ni.');
+    if (!registro && !emailLoginValido(correoBruto)) return mostrarMensaje('Introduce tu usuario institucional o tu correo terminado en @uamv.edu.ni.');
     if (!clave) return mostrarMensaje('Introduce tu contraseña.');
     if (registro && (clave.length < 6 || clave.length > 128)) return mostrarMensaje('Tu contraseña debe tener entre 6 y 128 caracteres.');
     const payload = {correo, clave};
