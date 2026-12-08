@@ -5572,3 +5572,60 @@ apply();save();
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', setupDrawer, { once: true });
   else setupDrawer();
 })();
+
+
+/* RA_MENU_SLIDE_ANIMATION */
+(function injectMenuSlideStyles() {
+  if (document.getElementById('raMenuSlideStyle')) return;
+  const style = document.createElement('style');
+  style.id = 'raMenuSlideStyle';
+  style.textContent = `
+    .sidebar, aside.sidebar, nav.sidebar, .ra-sidebar {
+      transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease, width 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+      will-change: transform, opacity;
+    }
+    body.sidebar-collapsed .sidebar,
+    body.sidebar-collapsed aside.sidebar,
+    body.sidebar-collapsed nav.sidebar,
+    body.sidebar-collapsed .ra-sidebar {
+      transform: translateX(-16px);
+      opacity: 0.92;
+    }
+    @media (max-width: 900px) {
+      .sidebar, aside.sidebar, nav.sidebar, .ra-sidebar {
+        transform: translateX(-100%);
+        opacity: 0;
+      }
+      body.menu-open .sidebar,
+      body.menu-open aside.sidebar,
+      body.menu-open nav.sidebar,
+      body.menu-open .ra-sidebar {
+        transform: translateX(0);
+        opacity: 1;
+      }
+    }
+    .sidebar a, .sidebar button, .ra-sidebar a, .ra-sidebar button {
+      transition: transform 0.16s ease, background-color 0.16s ease, color 0.16s ease;
+    }
+    .sidebar a:hover, .sidebar button:hover, .ra-sidebar a:hover, .ra-sidebar button:hover {
+      transform: translateX(4px);
+    }
+    @keyframes raViewSlideIn {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    main, .main, .ra-main, #viewContainer {
+      animation: raViewSlideIn 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .sidebar, aside.sidebar, nav.sidebar, .ra-sidebar,
+      .sidebar a, .sidebar button, .ra-sidebar a, .ra-sidebar button,
+      main, .main, .ra-main, #viewContainer {
+        animation: none !important;
+        transition: none !important;
+        transform: none !important;
+      }
+    }
+  `;
+  document.head.appendChild(style);
+})();
