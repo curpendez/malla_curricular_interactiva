@@ -3819,3 +3819,5 @@ html[data-ra-mode="dark"] .ra-dur-chip {
 .ra-file-btn {
   cursor: pointer;
 }
+
+.course-studying.is-disabled { opacity: 0.5; cursor: not-allowed; }

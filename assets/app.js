@@ -1559,7 +1559,9 @@ window.PlanParser = (() => {
     requestAnimationFrame(() => el.classList.add('in'));
     setTimeout(() => { el.classList.remove('in'); setTimeout(() => el.remove(), 300); }, 3200);
   }
+  let modalCloseTimer = null;
   function openModal(html, wide = false) {
+    if (modalCloseTimer) { clearTimeout(modalCloseTimer); modalCloseTimer = null; }
     $('#modalCard').className = 'modal-card' + (wide ? ' wide' : '');
     $('#modalCard').innerHTML = html;
     $('#modal').classList.remove('hidden');
@@ -1567,7 +1569,8 @@ window.PlanParser = (() => {
   }
   function closeModal() {
     $('#modal').classList.remove('in');
-    setTimeout(() => $('#modal').classList.add('hidden'), 180);
+    if (modalCloseTimer) clearTimeout(modalCloseTimer);
+    modalCloseTimer = setTimeout(() => { $('#modal').classList.add('hidden'); modalCloseTimer = null; }, 180);
   }
   const modalHead = (title, sub = '') => `<div class="m-head"><div><h2>${title}</h2>${sub ? `<p>${sub}</p>` : ''}</div><button class="icon-btn" data-action="close" aria-label="Cerrar">${ic('x')}</button></div>`;
 
@@ -2908,9 +2911,9 @@ window.PlanParser = (() => {
         <div class="c-top"><span class="code">${esc(x.code)}</span><span class="course-state-label">${ic(st === 'taken' ? 'check' : st === 'available' ? 'unlock' : 'lock')}${stateLabel}</span>${shared.has(x.key) ? `<span class="tag-shared" title="Cuenta para ambas carreras">${ic('link')}</span>` : ''}${gradeBadge}</div>
         <h4 class="c-name">${esc(x.name)}</h4>
         ${electiveControl(x,c,ci)}
-        <label class="course-studying ${studying?'is-current':''}" title="Marcar como cursando en esta carrera">
-          <input type="checkbox" data-current-course="${esc(x.key)}" data-c="${ci}" ${studying?'checked':''} aria-label="Estoy cursando ${esc(x.name)} en ${esc(c.name)}">
-          <span>${studying?'Cursando ahora':'Marcar como cursando'}</span>
+        <label class="course-studying ${studying?'is-current':''}${st==='blocked'&&!studying?' is-disabled':''}" title="${st==='blocked'&&!studying?'Aprueba sus requisitos primero para poder cursarla':'Marcar como cursando en esta carrera'}">
+          <input type="checkbox" data-current-course="${esc(x.key)}" data-c="${ci}" ${studying?'checked':''} ${st==='blocked'&&!studying?'disabled':''} aria-label="Estoy cursando ${esc(x.name)} en ${esc(c.name)}">
+          <span>${studying?'Cursando ahora':st==='blocked'?'Requisitos pendientes':'Marcar como cursando'}</span>
         </label>
         <div class="course-metadata">
           ${x.credits ? `<span class="cr" title="${x.credits} créditos">${x.credits} créditos</span>` : ''}
@@ -3745,7 +3748,6 @@ window.PlanParser = (() => {
         </div>
       `);
       document.getElementById('raConfirmAddSlot')?.addEventListener('click', () => {
-        closeModal();
         openEventModal(null, dIdx, startStr);
       });
     });
@@ -4213,8 +4215,8 @@ window.PlanParser = (() => {
       if(!plan)return;
       const allowed=new Set(plan.courses.map(x=>x.key));
       const selected=new Set(rawCurrentCourseKeys(ref.ci).filter(k=>allowed.has(k)));
-      if(changedKey&&ref.course){if(checked)selected.add(ref.course.key);else selected.delete(ref.course.key);}
-      else if(!changedKey){const requested=new Set(keys);plan.courses.forEach(x=>requested.has(x.key)?selected.add(x.key):selected.delete(x.key));}
+      if(changedKey&&ref.course){if(checked){if(!missingPrereqsForCourse(ref.course.key,ref.ci).length)selected.add(ref.course.key);}else selected.delete(ref.course.key);}
+      else if(!changedKey){const requested=new Set(keys);plan.courses.forEach(x=>(requested.has(x.key)&&!missingPrereqsForCourse(x.key,ref.ci).length)?selected.add(x.key):selected.delete(x.key));}
       state.currentCoursesByPlan[planIdentity(plan,ref.ci)+'::'+ref.ci]=[...selected];
     });
     save();
@@ -5616,6 +5618,14 @@ window.PlanParser = (() => {
       const ci=Number(t.dataset.c);
       const x=state.careers[ci]?.courses.find(x=>x.key===t.dataset.currentCourse);
       if(!x)return;
+      if (t.checked) {
+        const missing = missingPrereqsForCourse(x.key, ci);
+        if (missing.length) {
+          t.checked = false;
+          toast('Bloqueada: ' + (x.code || x.key) + ' requiere aprobar primero ' + missing.join(', '), 'err');
+          return;
+        }
+      }
       const marked=new Set(currentCourseKeys(ci));
       if(t.checked)marked.add(x.key);else marked.delete(x.key);
       setCurrentCourseKeys(ci,[...marked],x.key,t.checked);
