@@ -6150,3 +6150,39 @@ apply();save();
   `;
   document.head.appendChild(style);
 })();
+
+(() => {
+  const btn = document.getElementById('deleteAccountBtn');
+  const passInput = document.getElementById('deleteAccountPassword');
+  const fb = document.getElementById('deleteAccountFeedback');
+  if (!btn || !passInput) return;
+  btn.addEventListener('click', async () => {
+    const clave = passInput.value;
+    if (!clave) {
+      if (fb) fb.textContent = 'Escribe tu contraseña actual para confirmar.';
+      passInput.focus();
+      return;
+    }
+    if (!window.confirm('¿Seguro que deseas eliminar tu cuenta? Se perderán todas tus carreras, clases y progreso de forma irreversible.')) {
+      return;
+    }
+    btn.disabled = true;
+    if (fb) fb.textContent = 'Eliminando cuenta...';
+    try {
+      const base = (location.hostname === '127.0.0.1' || location.hostname === 'localhost') ? 'http://127.0.0.1:5050' : '';
+      const res = await fetch(base + '/api/auth/eliminar-cuenta', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ clave })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'No se pudo eliminar la cuenta.');
+      try { localStorage.clear(); sessionStorage.clear(); } catch (_) {}
+      location.replace('login.html');
+    } catch (err) {
+      if (fb) fb.textContent = err.message || 'Error al eliminar la cuenta.';
+      btn.disabled = false;
+    }
+  });
+})();

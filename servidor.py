@@ -13,7 +13,7 @@ from simulador_rendimiento import ejecutar
 from chatbot_academico import consultar_chatbot, aplicar_accion_academica, generar_pdf_academico
 from autenticacion import (preparar_archivos, registrar, autenticar, crear_sesion,
                            usuario_actual, cerrar_sesion, cookie_sesion, cookie_borrada,
-                           leer_estado, guardar_estado, leer_perfil, guardar_perfil)
+                           leer_estado, guardar_estado, leer_perfil, guardar_perfil, eliminar_cuenta)
 
 BASE = Path(__file__).resolve().parent
 MAX_BYTES = 18 * 1024 * 1024
@@ -101,6 +101,10 @@ def aplicacion(environ, start_response):
             return responder(start_response, '200 OK', {'usuario': usuario}, origin_ok)
         if metodo == 'POST' and ruta == '/api/auth/logout':
             cerrar_sesion(environ)
+            return responder(start_response, '200 OK', {'ok': True}, origin_ok, cookie_borrada())
+        if metodo == 'POST' and ruta == '/api/auth/eliminar-cuenta':
+            datos_del = recibir_json(environ)
+            eliminar_cuenta(uid, datos_del.get('clave', ''))
             return responder(start_response, '200 OK', {'ok': True}, origin_ok, cookie_borrada())
         if metodo == 'GET' and ruta == '/api/bootstrap':
             return responder(start_response, '200 OK', {'usuario': usuario, 'state': leer_estado(uid), 'perfil': leer_perfil(uid)}, origin_ok)

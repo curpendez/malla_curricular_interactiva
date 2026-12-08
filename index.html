@@ -354,6 +354,16 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.getRegistrations().the
           </label>
         </div>
       </section>
+
+      <section class="customizer-section" id="accountDangerSection" style="border-top:1px solid rgba(220,38,38,0.25);padding-top:1rem;margin-top:1rem;">
+        <h3 style="color:#dc2626;">Eliminar cuenta</h3>
+        <p style="font-size:0.86rem;opacity:0.85;margin:0.35rem 0 0.75rem;">Esta acción es permanente y borrará tu perfil, tus carreras, clases y todo tu progreso guardado.</p>
+        <div style="display:flex;flex-direction:column;gap:0.6rem;">
+          <input type="password" id="deleteAccountPassword" autocomplete="current-password" placeholder="Confirma tu contraseña actual" style="padding:0.55rem 0.75rem;border-radius:8px;border:1px solid rgba(220,38,38,0.35);background:transparent;color:inherit;" />
+          <button type="button" class="btn" id="deleteAccountBtn" style="background:#dc2626;color:#fff;border:none;">Eliminar mi cuenta permanentemente</button>
+          <p id="deleteAccountFeedback" role="status" aria-live="polite" style="font-size:0.84rem;color:#dc2626;margin:0;"></p>
+        </div>
+      </section>
       </section>
     </aside>
   </div>

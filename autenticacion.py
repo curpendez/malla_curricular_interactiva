@@ -505,6 +505,56 @@ def guardar_perfil(usuario_id, changes):
         return profile
 
 
+
+def eliminar_cuenta(usuario_id, clave):
+    if not isinstance(clave, str) or not clave:
+        raise ValueError('Ingresa tu contraseña para confirmar la eliminación.')
+
+    if supabase_activo():
+        filas = sb_select('usuarios', select='id,datos', id=f'eq.{usuario_id}', limit='1')
+        usuario = filas[0] if filas else None
+        if not usuario:
+            raise ValueError('Usuario no encontrado.')
+        sec = (usuario.get('datos') or {}).get('seguridad', {})
+        try:
+            sal = bytes.fromhex(sec['sal'])
+            iters = int(sec.get('iteraciones') or ITERATIONS)
+            actual = derivar_clave(clave, sal) if iters == ITERATIONS else hashlib.pbkdf2_hmac('sha256', clave.encode('utf-8'), sal, iters)
+            valido = hmac.compare_digest(actual, bytes.fromhex(sec['clave_hash']))
+        except (KeyError, ValueError, TypeError):
+            valido = False
+        if not valido:
+            raise ValueError('Contraseña incorrecta.')
+        sb_delete('usuarios', id=f'eq.{usuario_id}')
+        registrar_evento_login(usuario_id, 'eliminar_cuenta', True)
+        return
+
+    with LOCK:
+        preparar_archivos()
+        usuario = usuario_archivo(usuario_id)
+        if not usuario:
+            raise ValueError('Usuario no encontrado.')
+        sec = usuario.get('seguridad', {})
+        try:
+            sal = bytes.fromhex(sec['sal'])
+            iters = int(sec.get('iteraciones') or ITERATIONS)
+            actual = derivar_clave(clave, sal) if iters == ITERATIONS else hashlib.pbkdf2_hmac('sha256', clave.encode('utf-8'), sal, iters)
+            valido = hmac.compare_digest(actual, bytes.fromhex(sec['clave_hash']))
+        except (KeyError, ValueError, TypeError):
+            valido = False
+        if not valido:
+            raise ValueError('Contraseña incorrecta.')
+        correo = usuario.get('correo')
+        indice = leer_json(INDICE, {'correos': {}})
+        if correo and correo in indice.get('correos', {}):
+            del indice['correos'][correo]
+            guardar_json(INDICE, indice)
+        ruta = ruta_usuario(usuario_id)
+        if ruta.exists():
+            ruta.unlink()
+        registrar_evento_login(usuario_id, 'eliminar_cuenta', True)
+
+
 def cookie_sesion(token, environ):
     es_https = (
         environ.get('wsgi.url_scheme') == 'https'
