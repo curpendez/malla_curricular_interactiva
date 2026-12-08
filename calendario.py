@@ -1,6 +1,5 @@
-from urllib.parse import parse_qs
-
 from datetime import datetime, timedelta
+from urllib.parse import parse_qs
 import calendar
 
 DIAS = [
@@ -47,14 +46,14 @@ def generar_mes(anio, mes):
 
 def generar_semana(fecha):
     lunes = fecha - timedelta(days=fecha.weekday())
+    hoy = datetime.now().date()
 
     return [
         {
             "nombre": DIAS[i],
             "dia": (lunes + timedelta(days=i)).day,
             "fecha": (lunes + timedelta(days=i)).isoformat(),
-            "hoy": lunes + timedelta(days=i)
-                   == datetime.now().date()
+            "hoy": (lunes + timedelta(days=i)) == hoy
         }
         for i in range(7)
     ]
@@ -68,7 +67,8 @@ def generar_horas(inicio=7, fin=22):
 
 
 def color_materia(nombre):
-    indice = sum(ord(letra) for letra in nombre)
+    texto = str(nombre or "Materia")
+    indice = sum(ord(letra) for letra in texto)
     return COLORES[indice % len(COLORES)]
 
 
@@ -76,7 +76,7 @@ def normalizar_dia(dia):
     if isinstance(dia, int) and 0 <= dia <= 6:
         return DIAS[dia]
 
-    texto = str(dia).strip().lower()
+    texto = str(dia or "").strip().lower()
 
     if texto.isdigit() and 0 <= int(texto) <= 6:
         return DIAS[int(texto)]
@@ -97,24 +97,25 @@ def normalizar_dia(dia):
 
 def hora_minutos(hora):
     try:
-        valor = datetime.strptime(hora, "%H:%M")
+        valor = datetime.strptime(str(hora).strip(), "%H:%M")
         return valor.hour * 60 + valor.minute
-    except (ValueError, TypeError):
+    except (ValueError, TypeError, AttributeError):
         return None
 
 
 def organizar_horario(eventos):
     horario = {dia: [] for dia in DIAS}
 
-    for evento in eventos:
-        dia = normalizar_dia(evento.get("day"))
+    for evento in (eventos or []):
+        if not isinstance(evento, dict):
+            continue
 
+        dia = normalizar_dia(evento.get("day"))
         if dia not in horario:
             continue
 
         inicio = hora_minutos(evento.get("start"))
         fin = hora_minutos(evento.get("end"))
-
         if inicio is None or fin is None or fin <= inicio:
             continue
 
@@ -168,27 +169,33 @@ def detectar_conflictos(horario):
     return conflictos
 
 
-def obtener_calendario(estado, fecha_texto=None):
+def _resolver_fecha(fecha_texto=None, query_string=None):
+    candidata = (fecha_texto or "").strip()
+    if not candidata and query_string:
+        params = parse_qs(query_string)
+        candidata = (params.get("fecha") or [""])[0].strip()
 
-    fecha_texto = (
-        fecha_texto
-        or datetime.now().strftime("%Y-%m-%d")
-    )
+    if candidata:
+        try:
+            return datetime.strptime(candidata[:10], "%Y-%m-%d").date()
+        except ValueError:
+            pass
 
-    fecha = datetime.strptime(
-        fecha_texto, "%Y-%m-%d"
-    ).date()
+    return datetime.now().date()
 
-    eventos = estado.get("events") or []
+
+def obtener_calendario(estado, fecha_texto=None, query_string=None):
+    estado_dict = estado if isinstance(estado, dict) else {}
+    fecha = _resolver_fecha(fecha_texto=fecha_texto, query_string=query_string)
+
+    eventos = estado_dict.get("events") or []
     horario = organizar_horario(eventos)
 
     return {
         "fecha": fecha.isoformat(),
         "mes": MESES[fecha.month - 1],
         "anio": fecha.year,
-        "calendario_mensual": generar_mes(
-            fecha.year, fecha.month
-        ),
+        "calendario_mensual": generar_mes(fecha.year, fecha.month),
         "calendario_semanal": generar_semana(fecha),
         "horas": generar_horas(),
         "horario": horario,
