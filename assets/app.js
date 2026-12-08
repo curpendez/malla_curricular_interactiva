@@ -3189,6 +3189,7 @@ window.PlanParser = (() => {
             <strong class="ref-ev-title">${title}</strong>
             ${meta ? `<span class="ref-ev-sub">${meta}</span>` : ''}
             <span class="ref-ev-time">${spanTime}</span>
+            <span class="ref-ev-resize" data-ev-resize="${esc(String(ev.id))}" title="Arrastra para ajustar duración"></span>
           </button>
         `;
       }).join('');
@@ -3199,7 +3200,7 @@ window.PlanParser = (() => {
             <span class="ref-day-num">${dDate.getDate()}</span>
             <span class="ref-day-lbl">${dayNamesShort[dIdx]}</span>
           </div>
-          <div class="ref-day-canvas" style="height:${gridHeight}px">
+          <div class="ref-day-canvas" data-day="${dIdx}" data-earliest="${earliest}" data-px-per-hour="${pxPerHour}" style="height:${gridHeight}px" title="Doble clic para agregar clase">
             ${blocksHtml}
           </div>
         </div>
@@ -3410,15 +3411,50 @@ window.PlanParser = (() => {
         <div class="f-row">
           <label>Día de la semana<select name="day">${DAYS.map((d,i)=>`<option value="${i}" ${Number(ev.day)===i?'selected':''}>${d}</option>`).join('')}</select></label>
           <label>Hora de inicio<input type="time" name="start" step="60" required></label>
+          <label>Duración (min)<input type="number" id="evDuration" min="15" max="600" step="5" value="90" placeholder="Ej: 90"></label>
           <label>Hora de fin<input type="time" name="end" step="60" required></label>
+        </div>
+        <div class="ra-dur-chips" aria-label="Duraciones rápidas">
+          <span>Duración rápida:</span>
+          <button type="button" class="ra-dur-chip" data-dur="45">45 min</button>
+          <button type="button" class="ra-dur-chip" data-dur="60">1 h</button>
+          <button type="button" class="ra-dur-chip" data-dur="90">1 h 30</button>
+          <button type="button" class="ra-dur-chip" data-dur="100">1 h 40</button>
+          <button type="button" class="ra-dur-chip" data-dur="120">2 h</button>
         </div>
         <div class="f-row"><label style="grid-column: span 2;">Aula / Edificio / Modalidad<input name="room" value="${esc(ev.room||'')}" placeholder="Ej: Edificio C3 · Aula 201"></label><label>Color de tarjeta<select name="color">${[['navy','Azul Marino'],['dark','Negro'],['blue','Azul'],['slate','Pizarra'],['teal','Turquesa'],['emerald','Esmeralda'],['violet','Violeta'],['orange','Naranja'],['rose','Rosa']].map(([v,label])=>`<option value="${v}" ${ev.color===v?'selected':''}>${label}</option>`).join('')}</select></label></div>
       </form>
       <div class="m-foot">${existing?`<button class="btn ghost danger" data-action="delete-event" data-id="${esc(String(existing.id))}">${ic('trash')}Eliminar</button>`:''}<button class="btn ghost" data-action="close">Cancelar</button><button class="btn primary" type="submit" form="eventForm">${ic('check')}Guardar en horario</button></div>
     `);
     updateEventSelectors();
-    const startField=$('#eventForm [name=start]'),endField=$('#eventForm [name=end]');
-    if(startField)startField.value=ev.start||'';if(endField)endField.value=ev.end||'';
+    const startField=$('#eventForm [name=start]'),endField=$('#eventForm [name=end]'),durField=$('#evDuration');
+    const toMin=v=>{const m=/^(\d{1,2}):(\d{2})$/.exec(String(v||''));return m?(+m[1]*60+ +m[2]):null;};
+    const toStr=n=>{const c=Math.max(0,Math.min(23*60+59,Math.round(n)));return `${String(Math.floor(c/60)).padStart(2,'0')}:${String(c%60).padStart(2,'0')}`;};
+    const syncEndFromDuration=()=>{
+      const s=toMin(startField?.value), d=Number(durField?.value);
+      if(s!==null && Number.isFinite(d) && d>=15 && endField) endField.value=toStr(s+d);
+    };
+    const syncDurationFromEnd=()=>{
+      const s=toMin(startField?.value), e=toMin(endField?.value);
+      if(s!==null && e!==null && e>s && durField) durField.value=String(e-s);
+    };
+    if(startField) startField.value=ev.start||'';
+    if(endField) endField.value=ev.end||'';
+    if(ev.start && ev.end){
+      syncDurationFromEnd();
+    } else if(ev.start && !ev.end){
+      if(durField) durField.value='90';
+      syncEndFromDuration();
+    }
+    startField?.addEventListener('input', syncEndFromDuration);
+    durField?.addEventListener('input', syncEndFromDuration);
+    endField?.addEventListener('input', syncDurationFromEnd);
+    document.querySelectorAll('#eventForm .ra-dur-chip').forEach(btn=>{
+      btn.addEventListener('click', ()=>{
+        if(durField) durField.value=btn.dataset.dur||'90';
+        syncEndFromDuration();
+      });
+    });
     if(oldNotCurrent){
       const saved=$('#evKey');if(saved)saved.value='__custom__';
       const title=$('#evTitle');if(title){title.value=ev.title||course?.name||'';title.readOnly=true;}
@@ -3464,6 +3500,140 @@ window.PlanParser = (() => {
     render();
     toast('Clase retirada del horario');
   }
+
+  (function setupScheduleGridInteractions() {
+    if (window.__raScheduleGridBound) return;
+    window.__raScheduleGridBound = true;
+
+    const toMin = t => {
+      const m = /^(\d{1,2}):(\d{2})$/.exec(String(t || ''));
+      return m ? (+m[1] * 60 + +m[2]) : null;
+    };
+    const toStr = n => {
+      const c = Math.max(0, Math.min(23 * 60 + 45, Math.round(n)));
+      return `${String(Math.floor(c / 60)).padStart(2, '0')}:${String(c % 60).padStart(2, '0')}`;
+    };
+
+    let suppressClickUntil = 0;
+
+    document.addEventListener('click', e => {
+      if (Date.now() < suppressClickUntil && e.target.closest('.ref-ev-block, .ref-day-col')) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      }
+    }, true);
+
+    // Doble clic en espacio vacío del calendario para añadir clase
+    document.addEventListener('dblclick', e => {
+      if (e.target.closest('.ref-ev-block')) return;
+      const canvas = e.target.closest('.ref-day-canvas');
+      if (!canvas) return;
+      const dIdx = Number(canvas.dataset.day);
+      const earliest = Number(canvas.dataset.earliest) || 480;
+      const pxPerHour = Number(canvas.dataset.pxPerHour) || 58;
+      if (!Number.isInteger(dIdx) || dIdx < 0 || dIdx > 5) return;
+
+      const rect = canvas.getBoundingClientRect();
+      const relY = Math.max(0, e.clientY - rect.top);
+      const snappedMin = Math.min(22 * 60 + 30, Math.max(earliest, Math.round((earliest + (relY / pxPerHour) * 60) / 15) * 15));
+      const startStr = toStr(snappedMin);
+
+      if (confirm(`¿Quieres añadir una clase el ${DAYS[dIdx]} a las ${startStr}?`)) {
+        openEventModal(null, dIdx, startStr);
+      }
+    });
+
+    // Arrastrar para mover de día/hora o estirar el borde inferior para cambiar duración
+    document.addEventListener('pointerdown', e => {
+      if (e.button !== 0) return;
+      const resizeHandle = e.target.closest('.ref-ev-resize');
+      const block = e.target.closest('.ref-ev-block');
+      if (!block) return;
+
+      const canvas = block.closest('.ref-day-canvas');
+      if (!canvas) return;
+      const evId = block.dataset.id;
+      const ev = state.events.find(item => String(item.id) === String(evId));
+      if (!ev) return;
+
+      const origStart = toMin(ev.start);
+      const origEnd = toMin(ev.end);
+      if (origStart === null || origEnd === null || origEnd <= origStart) return;
+
+      const mode = resizeHandle ? 'resize' : 'move';
+      const earliest = Number(canvas.dataset.earliest) || 480;
+      const pxPerHour = Number(canvas.dataset.pxPerHour) || 58;
+      const duration = origEnd - origStart;
+      const startX = e.clientX;
+      const startY = e.clientY;
+
+      let dragging = false;
+      let curDay = Number(ev.day);
+      let curStart = origStart;
+      let curEnd = origEnd;
+      let lastHoveredCanvas = canvas;
+
+      const timeEl = block.querySelector('.ref-ev-time');
+
+      const onMove = mv => {
+        if (!dragging && Math.hypot(mv.clientX - startX, mv.clientY - startY) < 5) return;
+        if (!dragging) {
+          dragging = true;
+          block.classList.add('is-dragging');
+        }
+        mv.preventDefault();
+
+        const deltaMin = Math.round((((mv.clientY - startY) / pxPerHour) * 60) / 15) * 15;
+
+        if (mode === 'resize') {
+          curEnd = Math.max(origStart + 15, Math.min(23 * 60 + 45, origEnd + deltaMin));
+          const hPx = Math.max(36, Math.round(((curEnd - origStart) / 60) * pxPerHour) - 4);
+          block.style.height = `${hPx}px`;
+        } else {
+          curStart = Math.max(earliest, Math.min(23 * 60 + 45 - duration, origStart + deltaMin));
+          curEnd = curStart + duration;
+          const topPx = Math.round(((curStart - earliest) / 60) * pxPerHour) + 2;
+          block.style.top = `${topPx}px`;
+
+          const allCanvases = Array.from(document.querySelectorAll('.ref-day-canvas'));
+          const hovered = allCanvases.find(c => {
+            const r = c.getBoundingClientRect();
+            return mv.clientX >= r.left && mv.clientX <= r.right;
+          });
+          if (hovered && hovered !== lastHoveredCanvas) {
+            lastHoveredCanvas.classList.remove('is-drop-target');
+            hovered.classList.add('is-drop-target');
+            hovered.appendChild(block);
+            lastHoveredCanvas = hovered;
+            curDay = Number(hovered.dataset.day);
+          }
+        }
+
+        if (timeEl) timeEl.textContent = `${toStr(curStart)} - ${toStr(curEnd)}`;
+      };
+
+      const onUp = () => {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        window.removeEventListener('pointercancel', onUp);
+        lastHoveredCanvas?.classList.remove('is-drop-target');
+        block.classList.remove('is-dragging');
+
+        if (!dragging) return;
+        suppressClickUntil = Date.now() + 320;
+
+        ev.day = curDay;
+        ev.start = toStr(curStart);
+        ev.end = toStr(curEnd);
+        render();
+        toast(`Horario actualizado: ${DAYS[curDay]} ${ev.start}–${ev.end}`);
+      };
+
+      window.addEventListener('pointermove', onMove, { passive: false });
+      window.addEventListener('pointerup', onUp);
+      window.addEventListener('pointercancel', onUp);
+    });
+  })();
 
   /* ---------------- Vistas restantes ---------------- */
   function viewRecom() {

@@ -3563,3 +3563,71 @@ html[data-ra-mode="dark"] .ra-plan-tab.is-active {
   background: #10b981;
   color: #0d1117;
 }
+
+
+/* RA_SCHEDULE_INTERACTIONS */
+.ref-day-canvas {
+  cursor: cell;
+}
+.ref-day-canvas.is-drop-target {
+  background-color: rgba(16, 185, 129, 0.08);
+}
+.ref-ev-block {
+  user-select: none;
+  touch-action: none;
+  cursor: grab;
+  padding-bottom: 10px !important;
+}
+.ref-ev-block.is-dragging {
+  cursor: grabbing;
+  opacity: 0.88;
+  z-index: 25;
+  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.25);
+}
+.ref-ev-resize {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  bottom: 0;
+  height: 8px;
+  cursor: ns-resize;
+  border-radius: 0 0 6px 6px;
+}
+.ref-ev-resize::after {
+  content: "";
+  display: block;
+  width: 26px;
+  height: 3px;
+  margin: 3px auto 0;
+  border-radius: 99px;
+  background: currentColor;
+  opacity: 0.35;
+}
+.ra-dur-chips {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: -4px 0 6px;
+  font-size: 11.5px;
+  color: var(--muted, #64748b);
+}
+.ra-dur-chip {
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--line, #cbd5e1);
+  background: var(--card-bg, #f8fafc);
+  color: var(--ink, #0f172a);
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.ra-dur-chip:hover {
+  border-color: #10b981;
+  color: #10b981;
+}
+html[data-ra-mode="dark"] .ra-dur-chip {
+  background: #0d1117;
+  border-color: #30363d;
+  color: #e6edf3;
+}
