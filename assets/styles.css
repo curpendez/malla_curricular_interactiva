@@ -3821,3 +3821,56 @@ html[data-ra-mode="dark"] .ra-dur-chip {
 }
 
 .course-studying.is-disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* === Tipografía Académico Editorial (Fraunces + Plus Jakarta Sans + JetBrains Mono) === */
+:root {
+  --font-display: 'Fraunces', Georgia, 'Times New Roman', serif;
+  --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+}
+
+html, body {
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+button, input, select, textarea {
+  font-family: var(--font-sans);
+}
+
+h1, h2, .hero-title, .brand-title, .ra-bench-panel h2, #studentEditorTitle {
+  font-family: var(--font-display);
+  font-optical-sizing: auto;
+  letter-spacing: -0.025em;
+  line-height: 1.1;
+  text-wrap: balance;
+}
+
+h1 span, h1 em, .hero-title span, .hero-title em {
+  font-style: italic;
+  font-weight: 600;
+}
+
+h3, h4 {
+  font-family: var(--font-sans);
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+
+.ra-bench-eyebrow, .eyebrow, .section-kicker {
+  font-family: var(--font-sans);
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  font-weight: 700;
+}
+
+code, pre, output, .course-code, .materia-codigo, [data-ra-value] {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.stat-value, .progress-percent, .credits, .grade, .gpa {
+  font-variant-numeric: tabular-nums;
+}
