@@ -28,9 +28,10 @@ def _request(method, tabla, params=None, payload=None, prefer=None):
         endpoint += '?' + parse.urlencode(params, safe='(),.*:')
     headers = {
         'apikey': key,
-        'Authorization': f'Bearer {key}',
         'Accept': 'application/json',
     }
+    if not key.startswith('sb_secret_'):
+        headers['Authorization'] = f'Bearer {key}'
     data = None
     if payload is not None:
         data = json.dumps(payload, ensure_ascii=False).encode('utf-8')
