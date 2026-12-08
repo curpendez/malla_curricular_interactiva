@@ -247,6 +247,73 @@ def construir_contexto_academico(usuario: dict, perfil: dict, state: dict) -> st
     return "\n".join(lineas)
 
 
+
+_PALABRAS_ACADEMICAS = {
+    "malla", "curricular", "carrera", "carreras", "semestre", "semestres", "ciclo",
+    "materia", "materias", "asignatura", "asignaturas", "clase", "clases", "curso", "cursos",
+    "requisito", "requisitos", "prerrequisito", "prerrequisitos", "correquisito", "abre",
+    "bloquea", "bloqueadas", "disponible", "disponibles", "cursando", "aprobada", "aprobadas",
+    "aprobar", "reprobar", "repruebo", "convocatoria", "parcial", "parciales", "corte", "cortes",
+    "nota", "notas", "promedio", "credito", "creditos", "crédito", "créditos", "matricula",
+    "matrícula", "matricular", "inscribir", "retirar", "horario", "horarios", "agenda",
+    "tarea", "tareas", "examen", "examenes", "exámenes", "estudio", "estudiar", "meta diaria",
+    "graduacion", "graduación", "avance", "progreso", "plan de estudios", "ruta academica",
+    "ruta académica", "uam", "recomendada", "recomendadas", "simular", "simulacion", "simulación",
+    "cerrar semestre", "exportar pdf", "pdf", "vista", "perfil", "rendimiento"
+}
+
+_SALUDOS_CORTOS = {
+    "hola", "buenas", "buen dia", "buen día", "buenas tardes", "buenas noches",
+    "ayuda", "que puedes hacer", "qué puedes hacer", "gracias", "ok", "vale"
+}
+
+
+def _normalizar_texto(texto: str) -> str:
+    t = re.sub(r"[^\wáéíóúñü\s-]", " ", (texto or "").lower())
+    return re.sub(r"\s+", " ", t).strip()
+
+
+def _es_consulta_academica_valida(mensaje: str, historial: list, contexto_academico: str) -> bool:
+    limpio = _normalizar_texto(mensaje)
+    if not limpio:
+        return True  # Si solo viene audio, se delega a Gemini con la instrucción estricta
+
+    if len(limpio) > 1200:
+        return False
+
+    if limpio in _SALUDOS_CORTOS:
+        return True
+
+    for frase in _PALABRAS_ACADEMICAS:
+        if frase in limpio:
+            return True
+
+    # Buscar coincidencia con códigos de asignatura (ej. INF101, MAT-202) o palabras clave del contexto académico
+    codigos_msg = set(re.findall(r"\b[a-z]{2,6}-?\d{2,4}\b", limpio))
+    if codigos_msg and contexto_academico:
+        ctx_upper = contexto_academico.upper()
+        for cod in codigos_msg:
+            if cod.upper().replace("-", "") in ctx_upper.replace("-", ""):
+                return True
+
+    tokens_msg = {w for w in limpio.split() if len(w) >= 5}
+    if tokens_msg and contexto_academico:
+        ctx_norm = _normalizar_texto(contexto_academico)
+        for tok in tokens_msg:
+            if tok in ctx_norm:
+                return True
+
+    # Si el último turno del asistente pidió datos académicos (ej. notas de parciales) y el mensaje es corto
+    if historial and len(limpio.split()) <= 6:
+        ultimo = historial[-1] if isinstance(historial[-1], dict) else {}
+        if ultimo.get("role") == "model":
+            ult_txt = _normalizar_texto(str(ultimo.get("text") or ""))
+            if any(p in ult_txt for p in ("corte", "parcial", "nota", "semestre", "requisito", "materia")):
+                return True
+
+    return False
+
+
 def consultar_chatbot(mensaje_usuario: str, historial: list, usuario: dict, perfil: dict, state: dict, api_key: str = "", audio_base64: str = "", audio_mime: str = "") -> str:
     clave = (api_key or GEMINI_API_KEY).strip()
     if not clave:
@@ -258,6 +325,13 @@ def consultar_chatbot(mensaje_usuario: str, historial: list, usuario: dict, perf
         raise ValueError("El mensaje o el audio no pueden estar vacíos.")
 
     contexto_academico = construir_contexto_academico(usuario, perfil, state)
+
+    if mensaje and not _es_consulta_academica_valida(mensaje, historial or [], contexto_academico):
+        return (
+            "Solo puedo ayudarte con temas relacionados con tu malla curricular y planificación académica "
+            "en Ruta Académica (asignaturas, prerrequisitos, créditos, semestres, notas, horario, agenda y progreso). "
+            "Reformulemos tu consulta enfocada en tu carrera o materias."
+        )
 
     system_instruction = (
         "Eres Asy, la asesora académica de 'Ruta Académica' (UAM). Tenés una personalidad cercana, clara, motivadora y resolutiva, "
