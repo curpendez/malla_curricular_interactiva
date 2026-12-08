@@ -160,8 +160,10 @@
  window.addEventListener('load',function(){setTimeout(function(){
   if(document.documentElement.classList.contains('app-ready'))return;
   var caja=document.getElementById('ra-diagnostico');if(!caja)return;
-  caja.style.display='block';document.getElementById('ra-errores').textContent=(problemas.length?problemas.join('\n'):'No se completó la inicialización de JavaScript.')+'\nURL: '+location.href;
- },1300);});
+  caja.style.display='block';document.getElementById('ra-errores').textContent=(problemas.length?problemas.join('\n'):'La carga tardó más de lo esperado. Recarga la página para reintentar.')+'\nURL: '+location.href;
+  var obs=new MutationObserver(function(){if(document.documentElement.classList.contains('app-ready')){caja.style.display='none';obs.disconnect();}});
+  obs.observe(document.documentElement,{attributes:true,attributeFilter:['class']});
+ },15000);});
 })();
 </script>
 <script>
