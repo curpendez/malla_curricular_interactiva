@@ -689,10 +689,11 @@ def actualizar_rol_usuario(target_id, nuevo_rol, actor):
     if supabase_activo():
         try:
             sb_patch('usuarios', {'rol': rol_norm, 'actualizado_en': ahora}, id=f'eq.{target_id}')
-        except Exception as exc:
-            raise ValueError(
-                'No se pudo actualizar el rol en Supabase. Verifica que exista la columna "rol" en public.usuarios.'
-            ) from exc
+        except Exception:
+            try:
+                sb_patch('usuarios', {'rol': rol_norm}, id=f'eq.{target_id}')
+            except Exception as exc:
+                raise ValueError(f'No se pudo actualizar el rol en Supabase: {exc}') from exc
     else:
         with LOCK:
             actualizado = False
