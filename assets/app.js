@@ -1263,10 +1263,26 @@ window.PlanParser = (() => {
     if (match) refs.push({ ci: otherCi, course: match });
     return refs;
   }
+  function normalizeHistoryCondition(condition) {
+    return String(condition || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .replace(/\.+/g, '').replace(/\s+/g, ' ').trim().toUpperCase();
+  }
+  function isSufficiencyCondition(condition) {
+    const cond = normalizeHistoryCondition(condition);
+    return ['SUF', 'SUFI', 'SUFICIENCIA', 'EXS', 'ESU', 'APS', 'APSUF', 'AS'].includes(cond) ||
+      cond.startsWith('SUF') || cond.includes('SUFICIENCIA');
+  }
+  function historyEntryApproved(item) {
+    if (!item) return false;
+    const cond = normalizeHistoryCondition(item.condition);
+    const hasGrade = item.grade !== null && item.grade !== undefined && item.grade !== '' && Number.isFinite(Number(item.grade));
+    if (isSufficiencyCondition(cond)) {
+      return !hasGrade || Number(item.grade) >= PASS_GRADE;
+    }
+    return hasGrade && Number(item.grade) >= PASS_GRADE && ['APR', 'CNV', 'APROBADA'].includes(cond);
+  }
   function historyMarksApproved(record, key) {
-    const item = record?.history?.[key];
-    return !!item && Number(item.grade) >= PASS_GRADE &&
-      ['APR','CNV','APROBADA'].includes(String(item.condition || '').toUpperCase());
+    return historyEntryApproved(record?.history?.[key]);
   }
   function hasAnyPartialGrade(record, key) {
     return Array.isArray(record?.grades?.[key]) && record.grades[key].some(v => v != null && v !== '');
@@ -1283,7 +1299,7 @@ window.PlanParser = (() => {
       // Sincronizar historial (notas importadas del PDF) en ambos sentidos
       const hasHistGrade = h => h && h.grade !== null && h.grade !== undefined && h.grade !== '' && Number.isFinite(Number(h.grade));
       const histA = recA.history[keyA], histB = recB.history[keyB];
-      if (histA && !histB && hasHistGrade(histA)) {
+      if (histA && !histB && (hasHistGrade(histA) || historyEntryApproved(histA))) {
         const isAppr = historyMarksApproved(recA, keyA);
         recB.history[keyB] = {
           ...histA,
@@ -1292,7 +1308,7 @@ window.PlanParser = (() => {
           convalidation: { plan: planIdentity(state.careers[refA.ci], refA.ci), key: keyA, originalCondition: histA.condition }
         };
         if (!histA.convalidation) delete recB.grades[keyB];
-      } else if (histB && !histA && hasHistGrade(histB)) {
+      } else if (histB && !histA && (hasHistGrade(histB) || historyEntryApproved(histB))) {
         const isAppr = historyMarksApproved(recB, keyB);
         recA.history[keyA] = {
           ...histB,
@@ -1551,6 +1567,9 @@ window.PlanParser = (() => {
       const text = grade.needed > 100 ? 'No alcanza para 70' : grade.needed === 0 ? '70 puntos asegurados' :
         grade.count === 2 ? `Necesitas ${grade.needed} en el parcial pendiente` : `Necesitas promediar ${grade.needed} en los pendientes`;
       return `<span class="grade-estimate-target">${text}</span>`;
+    }
+    if (grade.history && historyEntryApproved(grade.history)) {
+      return `<span class="badge st-taken">${ic('file')}${esc(grade.history.condition)} · Aprobada · PDF</span>`;
     }
     return grade.history ? `<span class="badge st-available">${ic('file')}${esc(grade.history.condition)} · sin nota</span>` :
       '<span class="none">Sin notas registradas</span>';
@@ -3130,9 +3149,10 @@ window.PlanParser = (() => {
       const title=parts.filter(i=>i.x<325).map(i=>i.str).join(' ').replace(/\s+/g,' ').trim();
       const creditsRaw=parts.filter(i=>i.x>=325 && i.x<390).map(i=>i.str).join('').trim();
       const gradeRaw=parts.filter(i=>i.x>=390 && i.x<447).map(i=>i.str).join('').trim();
-      const cond=parts.filter(i=>i.x>=447).map(i=>i.str).join(' ').trim().toUpperCase();
+      const condRaw=parts.filter(i=>i.x>=447).map(i=>i.str).join(' ').trim();
+      const cond=normalizeHistoryCondition(condRaw);
       const credits=Number(creditsRaw), grade=gradeRaw===''?null:Number(gradeRaw);
-      if(!title || !/^[A-Z]{2,4}$/.test(cond) || !Number.isInteger(credits) || credits<1 || credits>15 ||
+      if(!title || !/^[A-Z]{2,15}(?:\s+[A-Z]{2,15})?$/.test(cond) || !Number.isInteger(credits) || credits<1 || credits>15 ||
          (grade!==null && (!Number.isFinite(grade) || grade<0 || grade>100)))continue;
       const printed = /^([A-Z]{2,8}-?\d{3,4}[A-Z]?)\s*[-:–]?\s+(.+)$/i.exec(title);
       rows.push({name:printed?.[2] || title,code:printed?.[1] || '',credits,grade,condition:cond,period});
@@ -3186,8 +3206,7 @@ window.PlanParser = (() => {
     openModal(content,true);
   }
   function approvedHistory(entry) {
-    return entry && entry.grade !== null && Number(entry.grade) >= PASS_GRADE &&
-      (entry.condition === 'APR' || entry.condition === 'CNV');
+    return historyEntryApproved(entry);
   }
 
   function hasThreePartials(record, key) {
@@ -3217,7 +3236,11 @@ window.PlanParser = (() => {
         const prevRow=report.rows[prev.j];
         const curHas=hasNumericGrade(r);
         const prevHas=hasNumericGrade(prevRow);
+        const curAppr=approvedHistory(r);
+        const prevAppr=approvedHistory(prevRow);
         if(curHas && (!prevHas || Number(r.grade)>=Number(prevRow.grade))){
+          dedupMap.set(item.key,item);
+        } else if(!prevHas && !curHas && curAppr && !prevAppr){
           dedupMap.set(item.key,item);
         }
       }
@@ -3268,8 +3291,8 @@ window.PlanParser = (() => {
       for(const [key,transfer] of transfers){
         if(!transfer)continue;
         const {entry,course}=transfer;
-        if(entry.grade===null||entry.grade===undefined)continue;
         const isAppr=approvedHistory(entry);
+        if((entry.grade===null||entry.grade===undefined)&&!isAppr)continue;
         // El PDF tiene prioridad: borrar parciales manuales viejos de esa materia en el otro plan
         delete destination.grades[key];
         destination.history[key]={

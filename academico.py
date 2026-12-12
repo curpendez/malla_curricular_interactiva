@@ -126,15 +126,28 @@ def nota(partials, history=None):
             'fromHistory': from_history, 'history': history}
 
 
+def _es_suficiencia(cond):
+    c = str(cond or '').replace('.', '').strip().upper()
+    return c in ('SUF', 'SUFI', 'SUFICIENCIA', 'EXS', 'ESU', 'APS', 'APSUF', 'AS') or c.startswith('SUF') or 'SUFICIENCIA' in c
+
+
 def _historial_aprobado(item):
-    if not isinstance(item, dict) or item.get('grade') is None:
+    if not isinstance(item, dict):
         return False
-    try:
-        grade = float(item['grade'])
-    except (TypeError, ValueError):
-        return False
-    cond = str(item.get('condition') or '').upper()
-    return grade >= APROBACION and cond in ('APR', 'CNV', 'APROBADA')
+    cond = str(item.get('condition') or '').replace('.', '').strip().upper()
+    raw_grade = item.get('grade')
+    has_grade = raw_grade not in (None, '')
+    grade = None
+    if has_grade:
+        try:
+            grade = float(raw_grade)
+            if not math.isfinite(grade):
+                has_grade = False
+        except (TypeError, ValueError):
+            has_grade = False
+    if _es_suficiencia(cond):
+        return (not has_grade) or grade >= APROBACION
+    return has_grade and grade >= APROBACION and cond in ('APR', 'CNV', 'APROBADA')
 
 
 def _tiene_parciales(partials):
@@ -158,8 +171,8 @@ def sincronizar_compartidas(state, records):
 
         # 1. Sincronizar notas de historial (PDF) solo si tienen nota numérica
         ha, hb = rec_a['history'].get(ka), rec_b['history'].get(kb)
-        ha_num = isinstance(ha, dict) and ha.get('grade') not in (None, '')
-        hb_num = isinstance(hb, dict) and hb.get('grade') not in (None, '')
+        ha_num = (isinstance(ha, dict) and ha.get('grade') not in (None, '')) or _historial_aprobado(ha)
+        hb_num = (isinstance(hb, dict) and hb.get('grade') not in (None, '')) or _historial_aprobado(hb)
         if ha_num and not hb:
             cond = 'CNV' if _historial_aprobado(ha) else ha.get('condition')
             rec_b['history'][kb] = {**ha, 'condition': cond, 'convalidation': {'plan': _identidad(plans[ci_a], ci_a), 'key': ka, 'originalCondition': ha.get('condition')}}
