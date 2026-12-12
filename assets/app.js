@@ -1281,8 +1281,9 @@ window.PlanParser = (() => {
       const keyA = refA.course.key, keyB = refB.course.key;
 
       // Sincronizar historial (notas importadas del PDF) en ambos sentidos
+      const hasHistGrade = h => h && h.grade !== null && h.grade !== undefined && h.grade !== '' && Number.isFinite(Number(h.grade));
       const histA = recA.history[keyA], histB = recB.history[keyB];
-      if (histA && !histB) {
+      if (histA && !histB && hasHistGrade(histA)) {
         const isAppr = historyMarksApproved(recA, keyA);
         recB.history[keyB] = {
           ...histA,
@@ -1290,7 +1291,8 @@ window.PlanParser = (() => {
           condition: isAppr ? 'CNV' : histA.condition,
           convalidation: { plan: planIdentity(state.careers[refA.ci], refA.ci), key: keyA, originalCondition: histA.condition }
         };
-      } else if (histB && !histA) {
+        if (!histA.convalidation) delete recB.grades[keyB];
+      } else if (histB && !histA && hasHistGrade(histB)) {
         const isAppr = historyMarksApproved(recB, keyB);
         recA.history[keyA] = {
           ...histB,
@@ -1298,12 +1300,13 @@ window.PlanParser = (() => {
           condition: isAppr ? 'CNV' : histB.condition,
           convalidation: { plan: planIdentity(state.careers[refB.ci], refB.ci), key: keyB, originalCondition: histB.condition }
         };
+        if (!histB.convalidation) delete recA.grades[keyA];
       }
 
-      // Sincronizar notas parciales en ambos sentidos
+      // Sincronizar notas parciales solo si el destino no tiene registro del PDF
       const hasGA = hasAnyPartialGrade(recA, keyA), hasGB = hasAnyPartialGrade(recB, keyB);
-      if (hasGA && !hasGB) recB.grades[keyB] = [...recA.grades[keyA]];
-      else if (hasGB && !hasGA) recA.grades[keyA] = [...recB.grades[keyB]];
+      if (hasGA && !hasGB && !recB.history[keyB]) recB.grades[keyB] = [...recA.grades[keyA]];
+      else if (hasGB && !hasGA && !recA.history[keyA]) recA.grades[keyA] = [...recB.grades[keyB]];
 
       // Sincronizar estado de aprobación
       const approved = refs.some(ref => !!careerRecord(ref.ci).taken[ref.course.key] ||
@@ -1451,8 +1454,6 @@ window.PlanParser = (() => {
   const PASS_GRADE = 70;
   const CONVOCATORIA_MIN = 60;
   function getGradeInfo(key, ci = activeIdx()) {
-    const serverGrade = window.RutaBackend?.grade(ci, key);
-    if (serverGrade) return serverGrade;
     const raw = careerRecord(ci).grades[key] || [null, null, null];
     const p = [
       raw[0] !== null && raw[0] !== undefined && raw[0] !== '' ? Number(raw[0]) : null,
@@ -1516,8 +1517,8 @@ window.PlanParser = (() => {
     return credits ? roundGrade(weighted / credits) : null;
   }
 
-  function usesHistoricalEstimate(grade) {
-    return !grade.isFinal && !grade.count && ['CA', 'COG'].includes(grade.history?.condition);
+  function usesHistoricalEstimate() {
+    return false;
   }
 
   function gradeResultMarkup(grade, ci = activeIdx(), baseline = undefined) {
@@ -3097,7 +3098,7 @@ window.PlanParser = (() => {
       <div class="history-upload-actions"><button type="button" class="btn primary" data-action="history-pick">${ic('upload')} Subir historial PDF</button>
       <label class="history-checkbox"><input id="includeCnvCra" type="checkbox" ${state.includeCnvCra?'checked':''}> Incluir notas CNV en CRA <small>(estimación)</small></label></div>
       <p class="history-upload-hint">Se revisan las coincidencias antes de importar. El plan del PDF conserva la condición original de cada registro. Si tienes dos planes cargados, las materias aprobadas que coincidan por código o nombre se registran también como CNV en el otro plan.</p>
-      ${baseline !== null ? `<p class="history-upload-hint history-estimate-reference"><b>${gradeNumber.format(baseline)}% de promedio en la hoja de vida</b> · Ponderado por créditos.${pending ? ` Se usa como referencia para estimar ${pending === 1 ? '1 materia CA/COG sin nota' : pending + ' materias CA/COG sin nota'}.` : ''}</p>` : ''}
+      ${baseline !== null ? `<p class="history-upload-hint history-estimate-reference"><b>${gradeNumber.format(baseline)}% de promedio en la hoja de vida</b> · Ponderado por créditos (solo materias con nota numérica).</p>` : ''}
       <input id="historyPdfFile" type="file" accept=".pdf,application/pdf" hidden>
       ${unmapped.length?`<details class="history-unmapped"><summary>${ic('info')} Ver ${unmapped.length} registros del PDF sin materia equivalente</summary><div class="history-unmapped-list">${unmapped.map(r=>`<div><b>${esc(r.name)}</b><span>${esc(r.period)} · ${r.grade===null?'Sin nota':r.grade+'/100'} · ${esc(r.condition)}</span></div>`).join('')}</div></details>`:''}
     </section>`;
@@ -3255,12 +3256,22 @@ window.PlanParser = (() => {
       transfers.set(match.key,transfers.has(match.key)?null:{key,entry,course:match});
     }
 
-    if(transfers.size){
+    if(state.careers[other]){
       const destination=careerRecord(other);
+      // Limpiar convalidaciones antiguas originadas en este mismo plan para evitar registros fantasma
+      for(const [k,prev] of Object.entries(destination.history||{})){
+        if(prev?.convalidation?.plan===originPlan){
+          delete destination.history[k];
+          if(!hasThreePartials(destination,k))delete destination.taken[k];
+        }
+      }
       for(const [key,transfer] of transfers){
-        if(!transfer||hasThreePartials(destination,key))continue;
+        if(!transfer)continue;
         const {entry,course}=transfer;
+        if(entry.grade===null||entry.grade===undefined)continue;
         const isAppr=approvedHistory(entry);
+        // El PDF tiene prioridad: borrar parciales manuales viejos de esa materia en el otro plan
+        delete destination.grades[key];
         destination.history[key]={
           ...entry,credits:cr(course)||entry.credits,condition:isAppr?'CNV':entry.condition,
           convalidation:{plan:originPlan,key:transfer.key,originalCondition:entry.condition}

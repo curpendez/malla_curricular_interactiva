@@ -156,20 +156,26 @@ def sincronizar_compartidas(state, records):
         ka, kb = c_a.get('key'), c_b.get('key')
         rec_a, rec_b = records[ci_a], records[ci_b]
 
-        # 1. Sincronizar notas de historial (PDF)
+        # 1. Sincronizar notas de historial (PDF) solo si tienen nota numérica
         ha, hb = rec_a['history'].get(ka), rec_b['history'].get(kb)
-        if ha and not hb:
+        ha_num = isinstance(ha, dict) and ha.get('grade') not in (None, '')
+        hb_num = isinstance(hb, dict) and hb.get('grade') not in (None, '')
+        if ha_num and not hb:
             cond = 'CNV' if _historial_aprobado(ha) else ha.get('condition')
             rec_b['history'][kb] = {**ha, 'condition': cond, 'convalidation': {'plan': _identidad(plans[ci_a], ci_a), 'key': ka, 'originalCondition': ha.get('condition')}}
-        elif hb and not ha:
+            if not ha.get('convalidation'):
+                rec_b['grades'].pop(kb, None)
+        elif hb_num and not ha:
             cond = 'CNV' if _historial_aprobado(hb) else hb.get('condition')
             rec_a['history'][ka] = {**hb, 'condition': cond, 'convalidation': {'plan': _identidad(plans[ci_b], ci_b), 'key': kb, 'originalCondition': hb.get('condition')}}
+            if not hb.get('convalidation'):
+                rec_a['grades'].pop(ka, None)
 
-        # 2. Sincronizar notas parciales
+        # 2. Sincronizar notas parciales solo si el destino no tiene registro de historial PDF
         ga, gb = rec_a['grades'].get(ka), rec_b['grades'].get(kb)
-        if _tiene_parciales(ga) and not _tiene_parciales(gb):
+        if _tiene_parciales(ga) and not _tiene_parciales(gb) and not rec_b['history'].get(kb):
             rec_b['grades'][kb] = list(ga)
-        elif _tiene_parciales(gb) and not _tiene_parciales(ga):
+        elif _tiene_parciales(gb) and not _tiene_parciales(ga) and not rec_a['history'].get(ka):
             rec_a['grades'][ka] = list(gb)
 
         # 3. Sincronizar estado de aprobación
