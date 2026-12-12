@@ -119,6 +119,25 @@ def listar_login(pila, limite=10, usuario_id=None):
     return salida
 
 
+
+ROLES_VALIDOS = {'estudiante', 'coordinador', 'administrador'}
+ROLES_GESTION = {'coordinador', 'administrador'}
+ROLES_ADMIN = {'administrador'}
+
+
+def normalizar_rol(rol):
+    r = str(rol or 'estudiante').strip().lower()
+    return r if r in ROLES_VALIDOS else 'estudiante'
+
+
+def tiene_rol_gestion(usuario):
+    return isinstance(usuario, dict) and normalizar_rol(usuario.get('rol')) in ROLES_GESTION
+
+
+def es_administrador(usuario):
+    return isinstance(usuario, dict) and normalizar_rol(usuario.get('rol')) in ROLES_ADMIN
+
+
 def registrar_evento_login(usuario_id, accion, exitoso):
     evento = {'usuario_id': usuario_id, 'accion': accion, 'exitoso': bool(exitoso), 'fecha': int(time.time())}
     with LOCK:
@@ -161,7 +180,7 @@ def derivar_clave(clave, sal):
 
 
 def publico(usuario):
-    return {'id': usuario['id'], 'nombre': usuario['nombre'], 'correo': usuario['correo']}
+    return {'id': usuario['id'], 'nombre': usuario['nombre'], 'correo': usuario['correo'], 'rol': normalizar_rol(usuario.get('rol'))}
 
 
 def _extraer_resumen_academico(usuario_id, state):
@@ -256,12 +275,13 @@ def registrar(nombre, correo, clave):
             'id': usuario_id,
             'nombre': nombre,
             'correo': correo,
+            'rol': 'estudiante',
             'datos': {'seguridad': seguridad},
             'perfil': perfil,
             'creado_en': ahora,
             'actualizado_en': ahora,
         })
-        return {'id': usuario_id, 'nombre': nombre, 'correo': correo}
+        return {'id': usuario_id, 'nombre': nombre, 'correo': correo, 'rol': 'estudiante'}
 
     with LOCK:
         preparar_archivos()
@@ -377,7 +397,7 @@ def usuario_actual(environ):
             except Exception:
                 pass
             return None
-        usuarios = sb_select('usuarios', select='id,nombre,correo', id=f"eq.{sesion['usuario_id']}", limit='1')
+        usuarios = sb_select('usuarios', select='id,nombre,correo,rol', id=f"eq.{sesion['usuario_id']}", limit='1')
         return publico(usuarios[0]) if usuarios else None
 
     with LOCK:
