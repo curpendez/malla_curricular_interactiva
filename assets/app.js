@@ -1200,7 +1200,7 @@ window.PlanParser = (() => {
   state.passGrade = 70;
    if (!['official2023','alternative'].includes(state.honorScale)) state.honorScale = 'official2023';
    state.includeCnvCra = state.includeCnvCra === true;
-  if (!['inicio','plan','notas','horario','recom','req','shared','prog','estudio','mapa','graduacion','riesgos','perfil','rendimiento','ajustes'].includes(state.view)) state.view = state.careers.some(Boolean) ? 'plan' : 'inicio';
+  if (!['inicio','plan','notas','horario','recom','req','shared','prog','estudio','mapa','graduacion','riesgos','perfil','rendimiento','ajustes','admin'].includes(state.view)) state.view = state.careers.some(Boolean) ? 'plan' : 'inicio';
 
   const collapsedKey='rutaAcademica.sidebar.collapsed.v1';
   try { if (localStorage.getItem(collapsedKey)==='1') document.body.classList.add('sidebar-collapsed'); } catch {}
@@ -2705,7 +2705,6 @@ window.PlanParser = (() => {
               const pend = GLOBAL_NOTIFS.filter(n => n.estado !== 'resuelta').length;
               return `<button type="button" class="btn ghost uam-notif-open-btn ${pend ? 'has-alerts' : ''}" data-action="open-notifications">${ic('alert')} Alertas${pend ? `<span class="ra-notif-pill">${pend}</span>` : ''}</button>`;
             })() : ''}
-            ${isAdminUser() ? `<button type="button" class="btn ghost uam-roles-open-btn" data-action="open-roles-admin">${ic('lock')} Roles</button>` : ''}
           </div>
         </div>
         <div class="uam-catalog-filters">
@@ -2778,17 +2777,7 @@ window.PlanParser = (() => {
     btn.classList.toggle('has-alerts', pending > 0);
     btn.innerHTML = `${ic('alert')}${pending ? `<span class="ra-notif-pill">${pending}</span>` : ''}`;
 
-    if (isAdminUser() && !document.getElementById('raRolesBtn')) {
-      const rbtn = document.createElement('button');
-      rbtn.id = 'raRolesBtn';
-      rbtn.type = 'button';
-      rbtn.className = 'ra-notif-bell ra-roles-bell';
-      rbtn.dataset.action = 'open-roles-admin';
-      rbtn.setAttribute('aria-label', 'Gestión de roles');
-      rbtn.title = 'Gestionar coordinadores y administradores';
-      rbtn.innerHTML = `${ic('lock')}<span class="ra-roles-bell-label">Roles</span>`;
-      actions.insertBefore(rbtn, btn);
-    }
+
   }
 
   function openGlobalPlanModal() {
@@ -3181,6 +3170,184 @@ window.PlanParser = (() => {
     });
     document.addEventListener('change', e => {
       if (e.target.id === 'raRolesFilter') refreshRolesAdminModalDom();
+    });
+  }
+
+  const GLOBAL_THEME_OPTIONS = Object.freeze([
+    {
+      id: 'usual',
+      name: 'Usual',
+      tag: 'Predeterminada',
+      desc: 'Interfaz académica estándar de Ruta Académica con paleta institucional turquesa.',
+      swatches: ['#0099A8', '#092b43', '#f0f8f9']
+    },
+    {
+      id: 'navidena',
+      name: 'Navideña',
+      tag: 'Edición festiva',
+      desc: 'Paleta verde pino, rojo carmesí y acentos dorados con nieve sutil animada para toda la comunidad.',
+      swatches: ['#14532d', '#b91c1c', '#f59e0b']
+    }
+  ]);
+
+  let currentGlobalTheme = String(window.RutaGlobalTheme || document.documentElement.dataset.globalTheme || 'usual').toLowerCase() === 'navidena' ? 'navidena' : 'usual';
+
+  function syncFestiveSnowOverlay(active) {
+    let layer = document.getElementById('raFestiveSnowLayer');
+    if (!active) {
+      if (layer) layer.remove();
+      return;
+    }
+    if (layer) return;
+    layer = document.createElement('div');
+    layer.id = 'raFestiveSnowLayer';
+    layer.className = 'ra-festive-snow';
+    layer.setAttribute('aria-hidden', 'true');
+    const flakes = 18;
+    const html = [];
+    for (let k = 0; k < flakes; k++) {
+      const left = ((k * 17 + 5) % 96) + 2;
+      const delay = ((k * 1.37) % 10).toFixed(2);
+      const dur = (9 + (k % 6) * 2.1).toFixed(2);
+      const size = (8 + (k % 4) * 3);
+      html.push(`<span class="ra-snowflake" style="--x:${left}%;--delay:-${delay}s;--dur:${dur}s;--size:${size}px">❄</span>`);
+    }
+    layer.innerHTML = html.join('');
+    document.body.appendChild(layer);
+  }
+
+  function applyGlobalTheme(theme) {
+    const normalized = String(theme || 'usual').toLowerCase() === 'navidena' ? 'navidena' : 'usual';
+    currentGlobalTheme = normalized;
+    window.RutaGlobalTheme = normalized;
+    document.documentElement.dataset.globalTheme = normalized;
+    syncFestiveSnowOverlay(normalized === 'navidena');
+  }
+
+  async function syncGlobalThemeFromServer() {
+    try {
+      const resp = await fetch(globalApiBase() + '/api/configuracion-global', { credentials: 'include', cache: 'no-store' });
+      const data = await resp.json().catch(() => ({}));
+      if (resp.ok && data?.tematica) {
+        const next = String(data.tematica).toLowerCase() === 'navidena' ? 'navidena' : 'usual';
+        const changed = next !== currentGlobalTheme;
+        applyGlobalTheme(next);
+        if (changed && state.view === 'admin') render();
+      }
+    } catch {}
+  }
+
+  async function setGlobalTheme(theme) {
+    if (!isAdminUser()) return toast('Solo administradores pueden cambiar la temática global.', 'err');
+    const normalized = String(theme || 'usual').toLowerCase() === 'navidena' ? 'navidena' : 'usual';
+    if (normalized === currentGlobalTheme) {
+      return toast(`La temática «${normalized === 'navidena' ? 'Navideña' : 'Usual'}» ya está activa para todos los usuarios.`);
+    }
+    const btns = [...document.querySelectorAll('[data-action="set-global-theme"]')];
+    btns.forEach(b => { b.disabled = true; });
+    try {
+      const resp = await fetch(globalApiBase() + '/api/admin/tematica', {
+        method: 'POST', credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tematica: normalized })
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok || !data.ok) throw new Error(data.error || 'No se pudo cambiar la temática global.');
+      applyGlobalTheme(data.tematica || normalized);
+      render();
+      toast(`Temática «${normalized === 'navidena' ? 'Navideña' : 'Usual'}» aplicada a todos los usuarios.`);
+    } catch (err) {
+      toast(err?.message || 'Error al actualizar la temática global.', 'err');
+      btns.forEach(b => { b.disabled = false; });
+    }
+  }
+
+  function renderAdminView() {
+    if (!isAdminUser()) {
+      return '<div class="empty"><h3>Acceso restringido</h3><p>Este apartado es exclusivo para administradores.</p></div>';
+    }
+    const pendingAlerts = GLOBAL_NOTIFS.filter(n => n.estado !== 'resuelta').length;
+    const globalPlansCount = UAM_CATALOG.filter(p => p.isGlobal).length;
+    const activeThemeObj = GLOBAL_THEME_OPTIONS.find(t => t.id === currentGlobalTheme) || GLOBAL_THEME_OPTIONS[0];
+    return `<div class="ra-admin-page">
+      <section class="ra-admin-hero">
+        <div>
+          <span class="ra-admin-kicker">${ic('lock')} PANEL EXCLUSIVO DE ADMINISTRACIÓN</span>
+          <h2>Centro de control global</h2>
+          <p>Desde aquí administras roles de usuario, revisas planes globales y cambias la temática visual de la malla curricular para todos los usuarios.</p>
+        </div>
+        <div class="ra-admin-kpis">
+          <div class="ra-admin-kpi"><b>${esc(activeThemeObj.name)}</b><span>Temática activa</span></div>
+          <div class="ra-admin-kpi"><b>${pendingAlerts}</b><span>Alertas pendientes</span></div>
+          <div class="ra-admin-kpi"><b>${globalPlansCount}</b><span>Planes globales</span></div>
+        </div>
+      </section>
+
+      <section class="ra-admin-card" aria-label="Temática global de la malla curricular">
+        <div class="ra-admin-card-head">
+          <div>
+            <h3>Temática global de la malla curricular</h3>
+            <p>Al seleccionar una temática, el cambio se guarda en el servidor y se aplica automáticamente a todos los usuarios de la plataforma.</p>
+          </div>
+          <span class="ra-admin-active-pill">Activa: ${esc(activeThemeObj.name)}</span>
+        </div>
+        <div class="ra-theme-grid">
+          ${GLOBAL_THEME_OPTIONS.map(opt => {
+            const isOn = currentGlobalTheme === opt.id;
+            return `<article class="ra-theme-option ${isOn ? 'is-active' : ''} is-theme-${esc(opt.id)}">
+              <div class="ra-theme-preview">
+                <div class="ra-theme-preview-bar">${opt.swatches.map(col => `<i style="background:${col}"></i>`).join('')}</div>
+                <span class="ra-theme-tag">${esc(opt.tag)}</span>
+              </div>
+              <div class="ra-theme-copy">
+                <h4>${opt.id === 'navidena' ? '🎄 ' : ''}${esc(opt.name)}</h4>
+                <p>${esc(opt.desc)}</p>
+              </div>
+              <button type="button" class="btn ${isOn ? 'ghost' : 'primary'} ra-theme-apply-btn" data-action="set-global-theme" data-theme="${esc(opt.id)}" ${isOn ? 'disabled' : ''}>
+                ${isOn ? `${ic('check')} Activa para todos` : `Activar temática ${esc(opt.name)}`}
+              </button>
+            </article>`;
+          }).join('')}
+        </div>
+      </section>
+
+      <section class="ra-admin-card" aria-label="Herramientas de administración">
+        <div class="ra-admin-card-head">
+          <div>
+            <h3>Herramientas de administración</h3>
+            <p>Accesos centralizados para gestionar permisos y mantener actualizado el catálogo institucional.</p>
+          </div>
+        </div>
+        <div class="ra-admin-tools-grid">
+          <article class="ra-admin-tool">
+            <div class="ra-admin-tool-icon">${ic('lock')}</div>
+            <h4>Gestión de roles</h4>
+            <p>Consulta todos los usuarios registrados y asigna roles de Estudiante, Coordinador o Administrador.</p>
+            <button type="button" class="btn primary" data-action="open-roles-admin">${ic('lock')} Gestionar roles</button>
+          </article>
+          <article class="ra-admin-tool">
+            <div class="ra-admin-tool-icon">${ic('alert')}</div>
+            <h4>Alertas y discrepancias ${pendingAlerts ? `<span class="ra-notif-pill">${pendingAlerts}</span>` : ''}</h4>
+            <p>Revisa inconsistencias detectadas en planes globales, aprueba mallas verificadas o elimina registros incorrectos.</p>
+            <button type="button" class="btn ${pendingAlerts ? 'primary' : 'ghost'}" data-action="open-notifications">${ic('alert')} Ver alertas</button>
+          </article>
+          <article class="ra-admin-tool">
+            <div class="ra-admin-tool-icon">${ic('upload')}</div>
+            <h4>Publicar plan global</h4>
+            <p>Sube un PDF de plan de estudios para estandarizarlo al formato UAM y publicarlo para toda la comunidad.</p>
+            <button type="button" class="btn ghost" data-action="global-plan-open">${ic('upload')} Subir plan global</button>
+          </article>
+        </div>
+      </section>
+    </div>`;
+  }
+
+  applyGlobalTheme(currentGlobalTheme);
+  if (!window.__raGlobalThemeSyncBound) {
+    window.__raGlobalThemeSyncBound = true;
+    setInterval(syncGlobalThemeFromServer, 45000);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') syncGlobalThemeFromServer();
     });
   }
 
@@ -5945,7 +6112,11 @@ window.PlanParser = (() => {
       `<button class="${state.view === v ? 'on' : ''}" data-action="nav" data-view="${v}" title="${esc(l)}" aria-label="${esc(l)}" aria-current="${state.view === v ? 'page' : 'false'}">${ic(i)}<span>${l}</span>${b ? `<span class="badge">${b}</span>` : ''}</button>`).join('');
     const settingsBtn = `<div class="ra-nav-sep"></div><button type="button" class="${state.view === 'ajustes' ? 'on' : ''}" data-action="nav" data-view="ajustes" title="Ajustes" aria-label="Ajustes" aria-current="${state.view === 'ajustes' ? 'page' : 'false'}"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span>Ajustes</span></button>`;
     const logoutBtn = settingsBtn + `<button type="button" class="ra-logout-menu-btn" data-action="logout" title="Cerrar sesión" aria-label="Cerrar sesión"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg><span>Cerrar sesión</span></button>`;
-    $('#nav').innerHTML = navGroup('Planificación', navMain) + navGroup('Seguimiento', navTracking) + navGroup('Plan de estudios', navTools) + logoutBtn;
+    const adminPendingNotifs = GLOBAL_NOTIFS.filter(n => n.estado !== 'resuelta').length;
+    const navAdmin = isAdminUser()
+      ? navGroup('Administración', [['admin', 'lock', 'Panel de administrador', adminPendingNotifs]])
+      : '';
+    $('#nav').innerHTML = navGroup('Planificación', navMain) + navGroup('Seguimiento', navTracking) + navGroup('Plan de estudios', navTools) + navAdmin + logoutBtn;
     const collapseBtn=document.querySelector('.sidebar-collapse-toggle');
     if(collapseBtn){const closed=document.body.classList.contains('sidebar-collapsed');collapseBtn.setAttribute('aria-expanded',String(!closed));collapseBtn.setAttribute('aria-label',closed?'Ampliar menú lateral':'Contraer menú lateral');collapseBtn.title=closed?'Ampliar menú lateral':'Contraer menú lateral';}
 
@@ -5967,17 +6138,18 @@ window.PlanParser = (() => {
     }).join('') : `<div class="side-prog"><span>Sin planes cargados</span><small>Importa tu primer plan para comenzar</small></div>`);
 
     $('#profileCard').setAttribute('aria-current',state.view === 'perfil' ? 'page' : 'false');
-    const V = VIEWS[state.view] || VIEWS.inicio;
+    const V = (state.view === 'admin' && isAdminUser()) ? { title: 'Administración', sub: 'Gestión de roles, alertas de planes y temática global', render: renderAdminView } : (VIEWS[state.view] || VIEWS.inicio);
     $('#viewTitle').textContent = V.title;
     $('#viewSub').textContent = V.sub;
     const ctx = $('#viewContext');
-    if (ctx) { ctx.hidden = !c || ['inicio', 'perfil', 'shared', 'ajustes'].includes(state.view); ctx.textContent = ctx.hidden ? '' : c.name; }
+    if (ctx) { ctx.hidden = !c || ['inicio', 'perfil', 'shared', 'ajustes', 'admin'].includes(state.view); ctx.textContent = ctx.hidden ? '' : c.name; }
     $('#topRight').innerHTML = `<button class="global-search-btn" data-action="global-search" aria-label="Buscar en toda la aplicación" title="Buscar en toda la app (Ctrl/Cmd + K)">${ic('search')}<span>Buscar</span><kbd aria-hidden="true">${/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K'}</kbd></button>`;
   }
 
   function render() {
     if (state.view === 'mapa') { state.view = 'plan'; ui.planTab = 'mapa'; }
     if (state.view === 'shared' && list().length < 2) { state.view = state.careers.some(Boolean) ? 'plan' : 'inicio'; }
+    if (state.view === 'admin' && !isAdminUser()) { state.view = state.careers.some(Boolean) ? 'plan' : 'inicio'; }
     reconcileSharedApprovals();
     syncCareerData();
     save();
@@ -5985,7 +6157,7 @@ window.PlanParser = (() => {
     const focusSearch = document.activeElement && (document.activeElement.id === 'search' || document.activeElement.id === 'gradeSearch');
     const focusedId = focusSearch ? document.activeElement.id : null;
     const pos = focusSearch ? document.activeElement.selectionStart : 0;
-    const V = VIEWS[state.view] || VIEWS.inicio;
+    const V = (state.view === 'admin' && isAdminUser()) ? { title: 'Administración', sub: 'Gestión de roles, alertas de planes y temática global', render: renderAdminView } : (VIEWS[state.view] || VIEWS.inicio);
     const sameView = render._lastView === state.view;
     const savedY = window.scrollY;
     const mainEl = document.querySelector('.main');
@@ -6005,6 +6177,7 @@ window.PlanParser = (() => {
   function go(view) {
     if (view === 'mapa') { ui.planTab = 'mapa'; view = 'plan'; }
     if (view === 'shared' && list().length < 2) { view = state.careers.some(Boolean) ? 'plan' : 'inicio'; }
+    if (view === 'admin' && !isAdminUser()) { view = state.careers.some(Boolean) ? 'plan' : 'inicio'; }
     if(view==='recom'){ui.recommendationParity=null;ui.recommendationCareer=null;}
     if(view==='riesgos')ui.riskFilter='';
     state.view = view;
@@ -6081,6 +6254,7 @@ window.PlanParser = (() => {
       case 'global-plan-submit': submitGlobalPlan(); break;
       case 'open-notifications': openNotificationsModal(); break;
       case 'open-roles-admin': openRolesAdminModal(); break;
+      case 'set-global-theme': setGlobalTheme(t.dataset.theme); break;
       case 'role-save': saveUserRoleFromRow(t.dataset.userId); break;
       case 'notif-resolve': markNotificationState(t.dataset.id, 'resuelta'); break;
       case 'global-plan-approve': reviewGlobalPlan(t.dataset.planId, 'aprobar', t.dataset.notifId || ''); break;

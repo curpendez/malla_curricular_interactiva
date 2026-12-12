@@ -557,3 +557,66 @@ def revisar_plan_global(plan_id, accion, notif_id, usuario):
         'globalPlans': listar_planes_globales(),
         'notificaciones': listar_notificaciones_gestion(usuario),
     }
+
+
+
+TEMATICAS_VALIDAS = {'usual', 'navidena'}
+CONFIG_GLOBAL_FILE = DATOS / 'configuracion_global.json'
+
+
+def normalizar_tematica_global(valor):
+    raw = _sin_acentos(str(valor or 'usual')).strip().lower()
+    if raw in ('navidena', 'navidad', 'christmas'):
+        return 'navidena'
+    return 'usual'
+
+
+def obtener_tematica_global():
+    """Devuelve la temática global vigente ('usual' o 'navidena') para todos los usuarios."""
+    if supabase_activo():
+        try:
+            rows = sb_select('configuracion_global', select='valor', clave='eq.tematica_global', limit='1')
+            if rows and isinstance(rows[0], dict):
+                val = rows[0].get('valor')
+                if isinstance(val, dict):
+                    return normalizar_tematica_global(val.get('tematica'))
+                return normalizar_tematica_global(val)
+        except Exception:
+            pass
+    with LOCK:
+        cfg = _leer_local(CONFIG_GLOBAL_FILE, {})
+        if isinstance(cfg, dict) and cfg.get('tematica'):
+            return normalizar_tematica_global(cfg.get('tematica'))
+    return 'usual'
+
+
+def guardar_tematica_global(tematica, usuario):
+    """Guarda la temática global en Supabase (o respaldo local) para aplicarla a todos los usuarios."""
+    raw = _sin_acentos(str(tematica or '')).strip().lower()
+    if raw not in ('usual', 'navidena'):
+        raise ValueError('Temática inválida. Opciones permitidas: usual o navidena.')
+
+    ahora = _iso_utc()
+    autor = str((usuario or {}).get('nombre') or (usuario or {}).get('correo') or 'administrador')
+    registro = {
+        'clave': 'tematica_global',
+        'valor': {'tematica': raw},
+        'actualizado_por': autor,
+        'actualizado_en': ahora,
+    }
+
+    if supabase_activo():
+        try:
+            sb_insert('configuracion_global', registro, upsert=True, on_conflict='clave')
+        except Exception as exc:
+            raise ValueError(
+                f'No se pudo guardar la temática global en Supabase. Ejecuta el SQL de public.configuracion_global. Detalle: {exc}'
+            ) from exc
+
+    try:
+        with LOCK:
+            _guardar_local(CONFIG_GLOBAL_FILE, {'tematica': raw, 'actualizado_por': autor, 'actualizado_en': ahora})
+    except Exception:
+        pass
+
+    return {'ok': True, 'tematica': raw, 'actualizadoPor': autor, 'actualizadoEn': ahora}

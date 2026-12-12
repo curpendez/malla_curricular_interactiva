@@ -17,7 +17,7 @@ from autenticacion import (preparar_archivos, registrar, autenticar, crear_sesio
                            tiene_rol_gestion, es_administrador, listar_usuarios_roles, actualizar_rol_usuario)
 from catalogo_global import (listar_planes_globales, guardar_plan_global,
                              listar_notificaciones_gestion, actualizar_estado_notificacion,
-                             revisar_plan_global)
+                             revisar_plan_global, obtener_tematica_global, guardar_tematica_global)
 
 BASE = Path(__file__).resolve().parent
 MAX_BYTES = 18 * 1024 * 1024
@@ -85,6 +85,8 @@ def aplicacion(environ, start_response):
 
     if metodo == 'GET' and ruta == '/api/salud':
         return responder(start_response, '200 OK', {'ok': True, 'almacenamiento': 'JSON', 'sin_sql': True}, origin_ok)
+    if metodo == 'GET' and ruta == '/api/configuracion-global':
+        return responder(start_response, '200 OK', {'ok': True, 'tematica': obtener_tematica_global()}, origin_ok)
     try:
         if metodo == 'POST' and ruta in ('/api/auth/registro', '/api/auth/login'):
             try:
@@ -117,6 +119,7 @@ def aplicacion(environ, start_response):
                 'perfil': leer_perfil(uid),
                 'globalPlans': listar_planes_globales(),
                 'notificaciones': listar_notificaciones_gestion(usuario),
+                'globalTheme': obtener_tematica_global(),
             }, origin_ok)
         if metodo == 'GET' and ruta == '/api/estado':
             return responder(start_response, '200 OK', {'state': leer_estado(uid)}, origin_ok)
@@ -151,7 +154,7 @@ def aplicacion(environ, start_response):
             if not es_administrador(usuario):
                 return responder(start_response, '403 Forbidden', {'error': 'Solo administradores pueden gestionar roles.'}, origin_ok)
             return responder(start_response, '200 OK', {'ok': True, 'usuarios': listar_usuarios_roles()}, origin_ok)
-        if metodo != 'POST' or ruta not in ('/api/perfil', '/api/simulacion', '/api/sincronizar', '/api/evaluar', '/api/alternar-materia', '/api/grafo', '/api/chat', '/api/estandarizar-plan', '/api/calendario', '/api/planes-globales', '/api/planes-globales/revisar', '/api/notificaciones/estado', '/api/admin/usuarios/rol'):
+        if metodo != 'POST' or ruta not in ('/api/perfil', '/api/simulacion', '/api/sincronizar', '/api/evaluar', '/api/alternar-materia', '/api/grafo', '/api/chat', '/api/estandarizar-plan', '/api/calendario', '/api/planes-globales', '/api/planes-globales/revisar', '/api/notificaciones/estado', '/api/admin/usuarios/rol', '/api/admin/tematica'):
             return responder(start_response, '404 Not Found', {'error': 'Ruta no encontrada'}, origin_ok)
         datos = recibir_json(environ)
         if ruta == '/api/chat':
@@ -198,6 +201,13 @@ def aplicacion(environ, start_response):
                 return responder(start_response, '403 Forbidden', {'error': 'Solo administradores pueden cambiar roles.'}, origin_ok)
             try:
                 result = actualizar_rol_usuario(datos.get('usuarioId'), datos.get('rol'), usuario)
+            except ValueError as exc:
+                return responder(start_response, '400 Bad Request', {'error': str(exc)}, origin_ok)
+        elif ruta == '/api/admin/tematica':
+            if not es_administrador(usuario):
+                return responder(start_response, '403 Forbidden', {'error': 'Solo administradores pueden cambiar la temática global.'}, origin_ok)
+            try:
+                result = guardar_tematica_global(datos.get('tematica'), usuario)
             except ValueError as exc:
                 return responder(start_response, '400 Bad Request', {'error': str(exc)}, origin_ok)
         elif ruta == '/api/simulacion':
