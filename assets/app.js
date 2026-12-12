@@ -3179,7 +3179,7 @@ window.PlanParser = (() => {
       <div class="history-preview-table"><table><thead><tr><th>Período</th><th>Asignatura en reporte</th><th>Cr.</th><th>Final</th><th>Cond.</th><th>Asignatura de tu malla</th></tr></thead><tbody>
       ${report.rows.map((r,j)=>`<tr><td>${esc(r.period)}</td><td class="history-reported">${esc(r.name)}</td><td>${r.credits}</td><td><b>${r.grade===null?'—':r.grade}</b></td><td><span class="history-cond">${esc(r.condition)}</span></td><td><select data-history-row="${j}" aria-label="Asignatura equivalente para ${esc(r.name)}">${historyRowOptions(r,c,matches[j])}</select>${!matches[j]?'<small class="history-unmatched">Revisar coincidencia</small>':''}</td></tr>`).join('')}
       </tbody></table></div>
-      <label class="history-confirm"><input type="checkbox" id="historyReplace" ${replaces?'':'checked'}> Actualizar registros históricos ya existentes para las materias seleccionadas</label>
+      <div class="note">${ic('info')}<span>Al confirmar, <b>todas las notas manuales y el historial previo de este plan se reemplazarán</b> para coincidir exactamente con el PDF. Las clases duplicadas tomarán la que tenga nota y las materias fuera del plan se ignorarán.</span></div>
       <small class="history-privacy">La lectura se realiza en tu navegador. No guardamos el documento, el número de carné ni datos personales del PDF: solo materia, período, nota y condición.</small></div>
       <div class="m-foot"><button class="btn ghost" data-action="close">Cancelar</button><button class="btn primary" data-action="history-confirm">${ic('check')} Importar materias seleccionadas</button></div>`;
     openModal(content,true);
@@ -3197,34 +3197,61 @@ window.PlanParser = (() => {
     const data=ui.historyImport;if(!data)return;
     const {report,target}=data,c=state.careers[target];
     if(!c||!historyTargetIsCompatible(report,c))return toast('La carrera seleccionada no coincide con este reporte.','err');
-    const record=careerRecord(target),replace=!!document.getElementById('historyReplace')?.checked;
-    const selected=[...document.querySelectorAll('[data-history-row]')].map(x=>({j:Number(x.dataset.historyRow),key:x.value})).filter(x=>x.key);
-    const duplicates=selected.map(x=>x.key).filter((key,i,arr)=>arr.indexOf(key)!==i);
-    if(duplicates.length)return toast('Hay dos filas asignadas a la misma materia. Revisa las equivalencias.','err');
-    if(!selected.length&&!report.rows.length)return toast('El reporte no contiene registros.','err');
-    let imported=0,ignored=0,approved=0,convalidated=0;
-    const mappedRows=new Set(selected.map(x=>x.j));
+    const record=careerRecord(target);
+    const rawSelected=[...document.querySelectorAll('[data-history-row]')].map(x=>({j:Number(x.dataset.historyRow),key:x.value})).filter(x=>x.key);
+    if(!rawSelected.length&&!report.rows.length)return toast('El reporte no contiene registros.','err');
+
+    // Resolver clases duplicadas: conservar únicamente la entrada que tenga nota numérica válida
+    const hasNumericGrade=r=>r&&r.grade!==null&&r.grade!==undefined&&r.grade!==''&&!Number.isNaN(Number(r.grade));
+    const dedupMap=new Map();
+    const mappedRows=new Set();
+    for(const item of rawSelected){
+      mappedRows.add(item.j);
+      const r=report.rows[item.j];
+      if(!r)continue;
+      const prev=dedupMap.get(item.key);
+      if(!prev){
+        dedupMap.set(item.key,item);
+      } else {
+        const prevRow=report.rows[prev.j];
+        const curHas=hasNumericGrade(r);
+        const prevHas=hasNumericGrade(prevRow);
+        if(curHas && (!prevHas || Number(r.grade)>=Number(prevRow.grade))){
+          dedupMap.set(item.key,item);
+        }
+      }
+    }
+    const selected=[...dedupMap.values()];
+
+    // Sincronización 1:1 con el PDF: borrar notas manuales, historial y aprobaciones previas de este plan
+    record.history={};
+    record.grades={};
+    record.taken={};
+    record.unmappedHistory=[];
+
+    const targetPlanId=planIdentity(c,target)+'::'+target;
+    let imported=0,approved=0,convalidated=0;
     const transfers=new Map();
     const other=1-target;
     const originPlan=planIdentity(c,target);
+
     for(const {j,key} of selected){
       const x=c.courses.find(y=>y.key===key),r=report.rows[j];
       if(!x||!r)continue;
-      if(record.history[key]&&!replace) {
-        ignored++;
-      } else {
-        record.history[key]={grade:r.grade,credits:r.credits,condition:r.condition,period:r.period,source:'Reporte de Vida Académica',reportedName:r.name};
-        if(approvedHistory(record.history[key])&&!hasThreePartials(record,key)){
-          record.taken[key]=true;
-          approved++;
-        }
-        imported++;
+      const gradeVal=hasNumericGrade(r)?Number(r.grade):null;
+      record.history[key]={grade:gradeVal,credits:r.credits,condition:r.condition,period:r.period,source:'Reporte de Vida Académica',reportedName:r.name};
+      if(approvedHistory(record.history[key])){
+        record.taken[key]=true;
+        approved++;
+        const curList=state.currentCoursesByPlan?.[targetPlanId];
+        if(Array.isArray(curList))state.currentCoursesByPlan[targetPlanId]=curList.filter(k=>k!==key);
       }
+      imported++;
+
       const entry=record.history[key];
       if(!state.careers[other]||!entry||entry.convalidation)continue;
       const match=equivalentCourseRefs(key,target).find(ref=>ref.ci===other)?.course;
       if(!match)continue;
-      // Si dos materias distintas apuntan a la misma, conservar la libreta de destino.
       transfers.set(match.key,transfers.has(match.key)?null:{key,entry,course:match});
     }
 
@@ -3232,9 +3259,6 @@ window.PlanParser = (() => {
       const destination=careerRecord(other);
       for(const [key,transfer] of transfers){
         if(!transfer||hasThreePartials(destination,key))continue;
-        const previous=destination.history[key];
-        const origin=previous?.convalidation;
-        if(previous&&!replace&&!origin)continue;
         const {entry,course}=transfer;
         const isAppr=approvedHistory(entry);
         destination.history[key]={
@@ -3252,14 +3276,24 @@ window.PlanParser = (() => {
         convalidated++;
       }
     }
-    // Conservar registros externos sin inventar asignaturas en la malla.
+
+    // Ignorar materias fuera del plan de estudios, pero notificar al usuario
     const extras=report.rows.filter((r,j)=>!mappedRows.has(j));
-    const keyFor=r=>`${historyNormalize(r.name)}|${r.period}|${r.condition}`;
-    const untouched=(record.unmappedHistory||[]).filter(r=>!report.rows.some(next=>keyFor(next)===keyFor(r)));
-    record.unmappedHistory=[...untouched,...extras].map(r=>({name:r.name,credits:r.credits,grade:r.grade,period:r.period,condition:r.condition}));
-    if(!imported&&!convalidated&&!extras.length){return toast('No se importaron nuevas notas. Revisa la opción de actualizar registros existentes.','err');}
-    ui.historyImport=null;closeModal();state.active=target;reconcileSharedApprovals();syncCareerData();ui.gradeSem='all';ui.gradeSearch='';render();
-    toast(`${imported} registros importados · ${approved} aprobadas en el plan del PDF${convalidated?` · ${convalidated} CNV en ${state.careers[other].name}`:''}${ignored?` · ${ignored} registros existentes conservados`:''}`);
+    const extraNames=extras.map(r=>r.name).filter(Boolean);
+
+    ui.historyImport=null;
+    closeModal();
+    state.active=target;
+    reconcileSharedApprovals();
+    syncCareerData();
+    ui.gradeSem='all';
+    ui.gradeSearch='';
+    render();
+
+    const extraMsg=extras.length
+      ? ` · ${extras.length} ignorada${extras.length===1?'':'s'} fuera del plan (${extraNames.slice(0,3).join(', ')}${extraNames.length>3?'…':''})`
+      : '';
+    toast(`Estado sincronizado con el PDF: ${imported} materias · ${approved} aprobadas${convalidated?` · ${convalidated} CNV en ${state.careers[other].name}`:''}${extraMsg}`);
   }
 
   function gradeTotalsMarkup(c) {
