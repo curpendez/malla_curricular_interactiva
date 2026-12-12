@@ -4834,7 +4834,7 @@ window.PlanParser = (() => {
     state.view = 'plan';
     state.filter = 'all';
     ui.search = '';
-    document.body.classList.remove('menu-open');
+    document.body.classList.remove('menu-open', 'ra-drawer-open');
     render();
     setTimeout(() => {
       const target = [...document.querySelectorAll('[data-course-anchor]')].find(el => el.dataset.courseAnchor === key);
@@ -5412,7 +5412,7 @@ window.PlanParser = (() => {
     if(view==='riesgos')ui.riskFilter='';
     state.view = view;
     ui.editMode = false;
-    document.body.classList.remove('menu-open');
+    document.body.classList.remove('menu-open', 'ra-drawer-open');
     render();
     window.scrollTo({ top: 0 });
   }
@@ -5430,7 +5430,7 @@ window.PlanParser = (() => {
       case 'recommend-career': if(state.careers[i]){ui.recommendationCareer=i;ui.recommendationParity=null;render();} break;
       case 'recommend-change-career': ui.recommendationCareer=null;ui.recommendationParity=null;render();break;
       case 'recommend-cycle': if(['odd','even'].includes(t.dataset.cycle)){ui.recommendationParity=t.dataset.cycle;render();} break;
-      case 'menu': document.body.classList.toggle('menu-open'); break;
+      case 'menu': document.body.classList.remove('menu-open'); break;
       case 'collapse-sidebar': {
         const collapsed=document.body.classList.toggle('sidebar-collapsed');
         try{localStorage.setItem(collapsedKey,collapsed?'1':'0')}catch{}
@@ -5839,9 +5839,11 @@ window.PlanParser = (() => {
   desktop.addEventListener?.('change', syncDrawer);
  const menuButton = document.getElementById('menuBtn');
  const syncMenu = () => {
-    const open = document.body.classList.contains('menu-open');
-    menuButton.setAttribute('aria-expanded', String(open));
-    document.getElementById('sidebar').inert = !desktop.matches && !open;
+    const open = document.body.classList.contains('ra-drawer-open') || document.body.classList.contains('menu-open');
+    if (menuButton) menuButton.setAttribute('aria-expanded', String(open));
+    document.getElementById('ra-menu-toggle')?.setAttribute('aria-expanded', String(open));
+    const sb = document.getElementById('sidebar');
+    if (sb) sb.inert = !open;
   };
   new MutationObserver(syncMenu).observe(document.body, { attributes:true, attributeFilter:['class'] });
   desktop.addEventListener?.('change', syncMenu);

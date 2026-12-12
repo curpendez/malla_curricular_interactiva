@@ -3430,7 +3430,11 @@ html body.ra-drawer-open .sidebar, html.ruta-app body#raAppTheme.ra-theme-v2.ra-
   position: fixed; inset: 0; background: rgba(2, 10, 20, .55); backdrop-filter: blur(2px);
   opacity: 0; pointer-events: none; transition: opacity .22s ease; z-index: 1190;
 }
-body.ra-drawer-open #ra-drawer-backdrop { opacity: 1; pointer-events: auto; }
+body.ra-drawer-open { overflow: hidden; }
+body.ra-drawer-open #ra-drawer-backdrop { opacity: 1; pointer-events: auto; touch-action: none; }
+html body.ra-drawer-open .sidebar, html.ruta-app body#raAppTheme.ra-theme-v2.ra-drawer-open .sidebar {
+  pointer-events: auto !important; visibility: visible !important; overflow-y: auto !important; -webkit-overflow-scrolling: touch;
+}
 #ra-menu-toggle {
   display: inline-grid; place-items: center; flex-shrink: 0; width: 40px; height: 40px;
   border-radius: 10px; border: 1px solid var(--ra-border, rgba(255,255,255,.14));
