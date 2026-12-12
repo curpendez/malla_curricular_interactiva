@@ -179,11 +179,14 @@ def derivar_clave(clave, sal):
     return hashlib.pbkdf2_hmac('sha256', clave.encode('utf-8'), sal, ITERATIONS)
 
 
+ADMINS_BASE = {'cupena@uamv.edu.ni'}
+
+
 def _es_admin_env(correo):
+    correos = set(ADMINS_BASE)
     raw = os.environ.get('ADMIN_EMAILS', '')
-    if not raw:
-        return False
-    correos = {c.strip().lower() for c in raw.split(',') if c.strip()}
+    if raw:
+        correos.update(c.strip().lower() for c in raw.split(',') if c.strip())
     return str(correo or '').strip().lower() in correos
 
 
@@ -285,7 +288,7 @@ def registrar(nombre, correo, clave):
             'id': usuario_id,
             'nombre': nombre,
             'correo': correo,
-            'rol': 'estudiante',
+            'rol': 'administrador' if _es_admin_env(correo) else 'estudiante',
             'datos': {'seguridad': seguridad},
             'perfil': perfil,
             'creado_en': ahora,
@@ -676,7 +679,7 @@ def actualizar_rol_usuario(target_id, nuevo_rol, actor):
     if not objetivo:
         raise ValueError('No se encontró el usuario indicado.')
     if objetivo.get('protegido') and rol_norm != 'administrador':
-        raise ValueError('Este correo está fijado como administrador en ADMIN_EMAILS del servidor.')
+        raise ValueError('Este correo es administrador principal de la plataforma y no puede ser degradado.')
 
     admins_actuales = [u for u in todos if u['rol'] == 'administrador']
     if objetivo['rol'] == 'administrador' and rol_norm != 'administrador' and len(admins_actuales) <= 1:

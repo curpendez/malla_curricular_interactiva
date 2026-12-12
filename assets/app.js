@@ -6829,3 +6829,79 @@ apply();save();
     }
   });
 })();
+
+
+/* RA_USER_ROLE_BESIDE_NAME */
+(() => {
+  'use strict';
+  const LABELS = {
+    administrador: 'Administrador',
+    coordinador: 'Coordinador',
+    estudiante: 'Estudiante'
+  };
+
+  function currentUserRole() {
+    const raw = String(window.RutaUsuario?.rol || 'estudiante').trim().toLowerCase();
+    return LABELS[raw] ? raw : 'estudiante';
+  }
+
+  function applyRoleBadge(el, role) {
+    if (!el) return;
+    const label = LABELS[role] || 'Estudiante';
+    const cls = `ra-role-badge ra-name-role-badge is-${role}`;
+    if (el.className !== cls) el.className = cls;
+    if (el.textContent !== label) el.textContent = label;
+    if (el.hidden) el.hidden = false;
+  }
+
+  function ensureInlineBadge(heading, role) {
+    if (!heading) return;
+    heading.classList.add('ra-heading-with-role');
+    let badge = heading.querySelector(':scope > [data-ra-inline-role]');
+    if (!badge) {
+      badge = document.createElement('span');
+      badge.dataset.raInlineRole = '1';
+      heading.appendChild(badge);
+    }
+    applyRoleBadge(badge, role);
+  }
+
+  function syncUserRoleBesideName() {
+    const role = currentUserRole();
+    applyRoleBadge(document.getElementById('sidebarRoleBadge'), role);
+
+    // Vista de Perfil y vista previa del editor de perfil
+    const targets = document.querySelectorAll(
+      '.student-record-identity h2, .student-record-identity h3, .profile-preview-copy h4'
+    );
+    for (const heading of targets) {
+      ensureInlineBadge(heading, role);
+    }
+  }
+
+  let scheduled = false;
+  const scheduleSync = () => {
+    if (scheduled) return;
+    scheduled = true;
+    requestAnimationFrame(() => {
+      scheduled = false;
+      syncUserRoleBesideName();
+    });
+  };
+
+  const viewEl = document.getElementById('view');
+  if (viewEl) {
+    new MutationObserver(scheduleSync).observe(viewEl, { childList: true, subtree: true });
+  }
+  const editorEl = document.getElementById('customizerBackdrop');
+  if (editorEl) {
+    new MutationObserver(scheduleSync).observe(editorEl, { childList: true, subtree: true });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', syncUserRoleBesideName, { once: true });
+  } else {
+    syncUserRoleBesideName();
+  }
+  setTimeout(syncUserRoleBesideName, 180);
+})();

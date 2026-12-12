@@ -4148,3 +4148,41 @@ code, pre, output, .course-code, .materia-codigo, [data-ra-value] {
   .ra-roles-toolbar { grid-template-columns: minmax(0, 1fr); }
   .ra-roles-bell-label { display: none; }
 }
+
+
+/* RA_USER_ROLE_BESIDE_NAME_CSS */
+.ra-name-role-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.ra-name-role-row > b {
+  min-width: 0;
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ra-name-role-badge {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10px !important;
+  font-weight: 750;
+  line-height: 1.3;
+  letter-spacing: .02em;
+  vertical-align: middle;
+}
+.ra-heading-with-role {
+  display: inline-flex !important;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.ra-heading-with-role > .ra-name-role-badge {
+  font-size: 11.5px !important;
+  padding: 3px 9px;
+}

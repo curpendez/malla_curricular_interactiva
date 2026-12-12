@@ -255,7 +255,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.getRegistrations().the
       <section class="sidebar-profile student-sidebar-profile" aria-label="Perfil del estudiante">
         <button class="student-sidebar-button" id="profileCard" type="button" data-action="nav" data-view="perfil" aria-label="Perfil del estudiante" title="Perfil del estudiante">
           <span class="student-avatar"><img id="profileAvatar" data-student-photo alt="" hidden /><span id="profileAvatarFallback" data-student-initials aria-hidden="true">RA</span></span>
-          <span class="student-sidebar-copy"><b id="profileNameLabel">Perfil del estudiante</b><small id="profileSubtitleLabel">Estudiante universitario</small></span>
+          <span class="student-sidebar-copy"><span class="ra-name-role-row"><b id="profileNameLabel">Perfil del estudiante</b><span id="sidebarRoleBadge" class="ra-role-badge ra-name-role-badge" hidden></span></span><small id="profileSubtitleLabel">Estudiante universitario</small></span>
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
         </button>
       </section>
