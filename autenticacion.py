@@ -190,9 +190,20 @@ def _es_admin_env(correo):
     return str(correo or '').strip().lower() in correos
 
 
+def _rol_desde_fila(usuario):
+    if not isinstance(usuario, dict):
+        return 'estudiante'
+    if usuario.get('rol') is not None:
+        return normalizar_rol(usuario.get('rol'))
+    datos = usuario.get('datos')
+    if isinstance(datos, dict) and datos.get('rol') is not None:
+        return normalizar_rol(datos.get('rol'))
+    return 'estudiante'
+
+
 def publico(usuario):
     correo = usuario.get('correo', '')
-    rol = 'administrador' if _es_admin_env(correo) else normalizar_rol(usuario.get('rol'))
+    rol = 'administrador' if _es_admin_env(correo) else _rol_desde_fila(usuario)
     return {'id': usuario['id'], 'nombre': usuario['nombre'], 'correo': correo, 'rol': rol}
 
 
@@ -421,7 +432,7 @@ def usuario_actual(environ):
         try:
             usuarios = sb_select('usuarios', select='id,nombre,correo,rol', id=f"eq.{sesion['usuario_id']}", limit='1')
         except Exception:
-            usuarios = sb_select('usuarios', select='id,nombre,correo', id=f"eq.{sesion['usuario_id']}", limit='1')
+            usuarios = sb_select('usuarios', select='id,nombre,correo,datos', id=f"eq.{sesion['usuario_id']}", limit='1')
         return publico(usuarios[0]) if usuarios else None
 
     with LOCK:
@@ -625,13 +636,13 @@ def listar_usuarios_roles():
         try:
             datos = sb_select('usuarios', select='id,nombre,correo,rol,creado_en', order='nombre.asc', limit='500')
         except Exception:
-            datos = sb_select('usuarios', select='id,nombre,correo,creado_en', order='nombre.asc', limit='500')
+            datos = sb_select('usuarios', select='id,nombre,correo,datos,creado_en', order='nombre.asc', limit='500')
         for u in (datos or []):
             if not isinstance(u, dict) or not u.get('id'):
                 continue
             correo = str(u.get('correo') or '').strip().lower()
             protegido = _es_admin_env(correo)
-            rol = 'administrador' if protegido else normalizar_rol(u.get('rol'))
+            rol = 'administrador' if protegido else _rol_desde_fila(u)
             filas.append({
                 'id': str(u['id']),
                 'nombre': str(u.get('nombre') or correo),
@@ -649,7 +660,7 @@ def listar_usuarios_roles():
                         continue
                     correo = str(u.get('correo') or '').strip().lower()
                     protegido = _es_admin_env(correo)
-                    rol = 'administrador' if protegido else normalizar_rol(u.get('rol'))
+                    rol = 'administrador' if protegido else _rol_desde_fila(u)
                     filas.append({
                         'id': str(u['id']),
                         'nombre': str(u.get('nombre') or correo),
@@ -687,11 +698,20 @@ def actualizar_rol_usuario(target_id, nuevo_rol, actor):
 
     ahora = _iso_utc()
     if supabase_activo():
-        try:
-            sb_patch('usuarios', {'rol': rol_norm, 'actualizado_en': ahora}, id=f'eq.{target_id}')
-        except Exception:
+        guardado = False
+        for payload in ({'rol': rol_norm, 'actualizado_en': ahora}, {'rol': rol_norm}):
             try:
-                sb_patch('usuarios', {'rol': rol_norm}, id=f'eq.{target_id}')
+                sb_patch('usuarios', payload, id=f'eq.{target_id}')
+                guardado = True
+                break
+            except Exception:
+                continue
+        if not guardado:
+            try:
+                filas = sb_select('usuarios', select='datos', id=f'eq.{target_id}', limit='1')
+                datos_actuales = dict((filas[0].get('datos') or {}) if filas else {})
+                datos_actuales['rol'] = rol_norm
+                sb_patch('usuarios', {'datos': datos_actuales}, id=f'eq.{target_id}')
             except Exception as exc:
                 raise ValueError(f'No se pudo actualizar el rol en Supabase: {exc}') from exc
     else:
