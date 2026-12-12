@@ -961,6 +961,28 @@ window.PlanParser = (() => {
   'use strict';
 
   const UAM_CATALOG = Object.freeze((window.__UAM_CATALOG || []));
+  const UAM_FACULTIES = Object.freeze([
+    { code: 'FCAE', name: 'Ciencias Administrativas y Económicas' },
+    { code: 'FCJHRI', name: 'Ciencias Jurídicas, Humanidades y Relaciones Internacionales' },
+    { code: 'FCM', name: 'Ciencias Médicas' },
+    { code: 'FIA', name: 'Ingeniería y Arquitectura' },
+    { code: 'FMDCC', name: 'Marketing, Diseño y Ciencias de la Comunicación' },
+    { code: 'FUC', name: 'UAM College' },
+    { code: 'FO', name: 'Odontología' }
+  ]);
+  function facultyForCatalogPlan(p) {
+    const raw = String(p?.faculty || '').trim().toUpperCase();
+    if (UAM_FACULTIES.some(f => f.code === raw)) return raw;
+    const text = `${p?.planCode || ''} ${p?.name || ''}`.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
+    if (/\bLPOL|\bDERECHO|\bDIPLOMACIA|\bJURID|\bHUMANID|\bRELACIONES/.test(text)) return 'FCJHRI';
+    if (/\bLTEC|\bINGENIER|\bCIVIL|\bARQUITEC|\bSISTEMAS|\bINDUSTRIAL/.test(text)) return 'FIA';
+    if (/\bL?ECO?\d|\bADMIN|\bCONTAB|\bECONOM|\bNEGOCIOS|\bFINANZ/.test(text)) return 'FCAE';
+    if (/\bMEDIC/.test(text)) return 'FCM';
+    if (/\bMARKETING|\bDISENO|\bCOMUNICACION|\bPUBLICIDAD/.test(text)) return 'FMDCC';
+    if (/\bCOLLEGE/.test(text)) return 'FUC';
+    if (/\bODONTOLOG/.test(text)) return 'FO';
+    return 'FCAE';
+  }
   const catalogById = (id) => UAM_CATALOG.find(p => p.id === id);
   const catalogForCareer = (c) => c && UAM_CATALOG.find(p => { const file = String(c.fileName || '').trim().toLowerCase().replace(/\(1\)(?=\.pdf$)/,''); const sourceFile = p.filename.toLowerCase().replace(/\(1\)(?=\.pdf$)/,''); return p.id === c.sourceCatalogId || (c.planCode && p.planCode === c.planCode) || (file && file === sourceFile); });
   const INDUSTRIAL_PLAN = '25-LTEC01';
@@ -1182,7 +1204,8 @@ window.PlanParser = (() => {
     recommendationParity: null,
     recommendationCareer: null,
     historyImport: null,
-    evManageSem: ''
+    evManageSem: '',
+    catalogFaculty: ''
   };
 
   const studyTimer = { total: 25 * 60, left: 25 * 60, running: false, course: state.studySelection.course || '', context: null, endsAt: 0 };
@@ -1235,8 +1258,14 @@ window.PlanParser = (() => {
 
   function isGenericElectiveForSharing(course, plan) {
     const name = normalizeSharedCourseName(course?.name);
+    const specialCareerOnly =
+      /^(?:electiva|optativa)(?:\s|$)/.test(name) ||
+      /\bpracticas?\s+profesional(?:es)?\b/.test(name) ||
+      /\bculminacion\s+de\s+estudios?\b/.test(name) ||
+      /\b(?:trabajo|seminario|proyecto|modalidad|examen)\s+de\s+(?:graduacion|culminacion|titulacion)\b/.test(name) ||
+      /\b(?:monografia|tesis|pasantias?)\b/.test(name);
     return !!(course?.electiveOptions?.length || course?.electiveGroup ||
-      electiveOptionsFor(course, plan).length || /^(electiva|optativa)(?:\s|$)/.test(name));
+      electiveOptionsFor(course, plan).length || specialCareerOnly);
   }
   function equivalentCourseRefs(key, ci = activeIdx(), { uniqueName = false } = {}) {
     const sourceCi = Number(ci);
@@ -1288,6 +1317,18 @@ window.PlanParser = (() => {
     return Array.isArray(record?.grades?.[key]) && record.grades[key].some(v => v != null && v !== '');
   }
   function reconcileSharedApprovals() {
+    for (let ci = 0; ci < 2; ci++) {
+      const plan = state.careers[ci];
+      if (!plan) continue;
+      const rec = careerRecord(ci);
+      for (const course of plan.courses || []) {
+        if (!isGenericElectiveForSharing(course, plan)) continue;
+        if (rec.history?.[course.key]?.convalidation) {
+          delete rec.history[course.key];
+          if (!hasThreePartials(rec, course.key)) delete rec.taken[course.key];
+        }
+      }
+    }
     if (!state.careers[0] || !state.careers[1]) return;
     for (const course of state.careers[0].courses) {
       const refs = equivalentCourseRefs(course.key, 0);
@@ -2623,19 +2664,47 @@ window.PlanParser = (() => {
 
   function renderOfficialCatalog() {
     return `<section class="uam-catalog" aria-label="Biblioteca de planes de estudio integrados">
-      <div class="uam-catalog-heading">
-        <div><h3>Biblioteca de planes</h3><p>Consulta los PDF originales o carga una malla del catálogo.</p></div>
-        <div class="uam-catalog-counter">${UAM_CATALOG.length} planes</div>
-      </div>
-      ${[...new Set(UAM_CATALOG.map(p=>p.year))].sort((a,b)=>Number(b)-Number(a)).map(year=>`<section class="uam-year-section"><h4 class="uam-year-heading">${esc(year)}</h4><div class="uam-catalog-grid">${UAM_CATALOG.filter(p=>p.year===year).map(p=>{
-        const used=state.careers.some(c=>catalogForCareer(c)?.id===p.id);
-        return `<article class="uam-catalog-card">
-          <div class="uam-catalog-top">${careerIcon(p)}<span class="uam-catalog-code">${esc(p.planCode)}</span></div>
-          <h4>${esc(p.name)}</h4>
-          <div class="uam-catalog-facts"><span>${p.courses.length} materias</span><span>${p.semesterCount} semestres</span><span>${p.creditTotal} créditos</span></div>
-          <div class="uam-catalog-buttons"><button type="button" class="btn uam-catalog-pdf" data-action="catalog-pdf" data-catalog="${esc(p.id)}" title="Abrir PDF original de ${esc(p.name)}">${ic('file')} PDF</button><button type="button" class="btn uam-catalog-load" data-action="catalog-load" data-catalog="${esc(p.id)}">${ic('grid')}${used?'Cargar otra vez':'Usar esta malla'}</button></div>
-        </article>`;
-      }).join('')}</div></section>`).join('')}
+      ${(() => {
+        const selectedFac = UAM_FACULTIES.find(f => f.code === ui.catalogFaculty) || null;
+        const countByFac = code => UAM_CATALOG.filter(p => facultyForCatalogPlan(p) === code).length;
+        if (!selectedFac) {
+          return `<div class="uam-catalog-heading">
+            <div><h3>Biblioteca de planes</h3><p>Selecciona primero tu facultad para ver los planes de estudios disponibles.</p></div>
+            <div class="uam-catalog-counter">${UAM_FACULTIES.length} facultades · ${UAM_CATALOG.length} planes</div>
+          </div>
+          <div class="uam-faculty-grid">${UAM_FACULTIES.map(f => {
+            const total = countByFac(f.code);
+            return `<button type="button" class="uam-faculty-card ${total ? '' : 'is-empty'}" data-action="catalog-faculty" data-faculty="${esc(f.code)}" title="${esc(f.name)}">
+              <span class="uam-faculty-code">${esc(f.code)}</span>
+              <span class="uam-faculty-name">${esc(f.name)}</span>
+              <span class="uam-faculty-meta">${total ? `${total} ${total === 1 ? 'plan disponible' : 'planes disponibles'}` : 'Sin planes cargados'}</span>
+            </button>`;
+          }).join('')}</div>`;
+        }
+        const plans = UAM_CATALOG.filter(p => facultyForCatalogPlan(p) === selectedFac.code);
+        const years = [...new Set(plans.map(p => p.year))].sort((a, b) => Number(b) - Number(a));
+        return `<div class="uam-catalog-heading">
+          <div>
+            <div class="uam-faculty-nav">
+              <button type="button" class="btn ghost uam-faculty-back" data-action="catalog-faculty" data-faculty="">← Facultades</button>
+              <span class="uam-faculty-active-pill">${esc(selectedFac.code)}</span>
+            </div>
+            <h3>${esc(selectedFac.code)} · ${esc(selectedFac.name)}</h3>
+            <p>Consulta los PDF originales o carga una malla de esta facultad.</p>
+          </div>
+          <div class="uam-catalog-counter">${plans.length} ${plans.length === 1 ? 'plan' : 'planes'}</div>
+        </div>
+        <div class="uam-faculty-tabs" role="tablist" aria-label="Cambiar de facultad">${UAM_FACULTIES.map(f => `<button type="button" class="uam-faculty-tab ${f.code === selectedFac.code ? 'is-active' : ''}" data-action="catalog-faculty" data-faculty="${esc(f.code)}" title="${esc(f.name)}">${esc(f.code)} <small>${countByFac(f.code)}</small></button>`).join('')}</div>
+        ${plans.length ? years.map(year => `<section class="uam-year-section"><h4 class="uam-year-heading">${esc(year)}</h4><div class="uam-catalog-grid">${plans.filter(p => p.year === year).map(p => {
+          const used = state.careers.some(c => catalogForCareer(c)?.id === p.id);
+          return `<article class="uam-catalog-card">
+            <div class="uam-catalog-top">${careerIcon(p)}<span class="uam-catalog-code">${esc(p.planCode)}</span></div>
+            <h4>${esc(p.name)}</h4>
+            <div class="uam-catalog-facts"><span>${p.courses.length} materias</span><span>${p.semesterCount} semestres</span><span>${p.creditTotal} créditos</span></div>
+            <div class="uam-catalog-buttons"><button type="button" class="btn uam-catalog-pdf" data-action="catalog-pdf" data-catalog="${esc(p.id)}" title="Abrir PDF original de ${esc(p.name)}">${ic('file')} PDF</button><button type="button" class="btn uam-catalog-load" data-action="catalog-load" data-catalog="${esc(p.id)}">${ic('grid')}${used ? 'Cargar otra vez' : 'Usar esta malla'}</button></div>
+          </article>`;
+        }).join('')}</div></section>`).join('') : `<div class="empty small"><h3>Aún no hay planes en ${esc(selectedFac.code)}</h3><p>Todavía no hay mallas precargadas para ${esc(selectedFac.name)}. Puedes subir tu plan en PDF en la sección superior.</p></div>`}`;
+      })()}
       <p class="uam-catalog-disclaimer">Los códigos, materias, requisitos y créditos provienen de los PDF adjuntos. La columna «Relación» no se trata como prerrequisito. Cuando se cargan planes distintos, la app mantiene como máximo dos planes activos para su comparación; los documentos continúan siempre disponibles en esta biblioteca.</p>
     </section>`;
   }
@@ -5465,6 +5534,7 @@ window.PlanParser = (() => {
       case 'recommend-change-career': ui.recommendationCareer=null;ui.recommendationParity=null;render();break;
       case 'recommend-cycle': if(['odd','even'].includes(t.dataset.cycle)){ui.recommendationParity=t.dataset.cycle;render();} break;
       case 'menu': document.body.classList.remove('menu-open'); break;
+      case 'catalog-faculty': ui.catalogFaculty = t.dataset.faculty || ''; render(); break;
       case 'collapse-sidebar': {
         const collapsed=document.body.classList.toggle('sidebar-collapsed');
         try{localStorage.setItem(collapsedKey,collapsed?'1':'0')}catch{}

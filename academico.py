@@ -48,6 +48,23 @@ def cursos(state, ci):
     return (plan or {}).get('courses') or []
 
 
+_NO_CONVALIDABLES_RE = re.compile(
+    r'^(?:electiva|optativa)(?:\s|$)'
+    r'|\bpracticas?\s+profesional(?:es)?\b'
+    r'|\bculminacion\s+de\s+estudios?\b'
+    r'|\b(?:trabajo|seminario|proyecto|modalidad|examen)\s+de\s+(?:graduacion|culminacion|titulacion)\b'
+    r'|\b(?:monografia|tesis|pasantias?)\b'
+)
+
+
+def _es_no_convalidable(course):
+    if not isinstance(course, dict):
+        return True
+    if course.get('electiveOptions') or course.get('electiveGroup'):
+        return True
+    return bool(_NO_CONVALIDABLES_RE.search(normalizar_nombre(course.get('name'))))
+
+
 def equivalencias(state, key, ci, unique_name=False):
     plans = _planes(state)
     source = next((c for c in cursos(state, ci) if c.get('key') == key), None)
@@ -60,13 +77,13 @@ def equivalencias(state, key, ci, unique_name=False):
     if source is None:
         return []
     refs = [(ci, source)]
-    if source.get('electiveOptions') or source.get('electiveGroup'):
+    if _es_no_convalidable(source):
         return refs
     name = normalizar_nombre(source.get('name'))
     for other in range(2):
         if other == ci:
             continue
-        comparable = [x for x in cursos(state, other) if not x.get('electiveOptions') and not x.get('electiveGroup')]
+        comparable = [x for x in cursos(state, other) if not _es_no_convalidable(x)]
         by_code = next((x for x in comparable if x.get('key') == source.get('key')), None)
         matches = [x for x in comparable if name and normalizar_nombre(x.get('name')) == name]
         by_name = (matches[0] if len(matches) == 1 else None) if unique_name else next((x for x in matches if x.get('semester') == source.get('semester')), matches[0] if matches else None)
