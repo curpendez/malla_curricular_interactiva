@@ -13,7 +13,11 @@ from simulador_rendimiento import ejecutar
 from chatbot_academico import consultar_chatbot, aplicar_accion_academica, generar_pdf_academico
 from autenticacion import (preparar_archivos, registrar, autenticar, crear_sesion,
                            usuario_actual, cerrar_sesion, cookie_sesion, cookie_borrada,
-                           leer_estado, guardar_estado, leer_perfil, guardar_perfil, eliminar_cuenta)
+                           leer_estado, guardar_estado, leer_perfil, guardar_perfil, eliminar_cuenta,
+                           tiene_rol_gestion)
+from catalogo_global import (listar_planes_globales, guardar_plan_global,
+                             listar_notificaciones_gestion, actualizar_estado_notificacion,
+                             revisar_plan_global)
 
 BASE = Path(__file__).resolve().parent
 MAX_BYTES = 18 * 1024 * 1024
@@ -107,7 +111,13 @@ def aplicacion(environ, start_response):
             eliminar_cuenta(uid, datos_del.get('clave', ''))
             return responder(start_response, '200 OK', {'ok': True}, origin_ok, cookie_borrada())
         if metodo == 'GET' and ruta == '/api/bootstrap':
-            return responder(start_response, '200 OK', {'usuario': usuario, 'state': leer_estado(uid), 'perfil': leer_perfil(uid)}, origin_ok)
+            return responder(start_response, '200 OK', {
+                'usuario': usuario,
+                'state': leer_estado(uid),
+                'perfil': leer_perfil(uid),
+                'globalPlans': listar_planes_globales(),
+                'notificaciones': listar_notificaciones_gestion(usuario),
+            }, origin_ok)
         if metodo == 'GET' and ruta == '/api/estado':
             return responder(start_response, '200 OK', {'state': leer_estado(uid)}, origin_ok)
         if metodo == 'GET' and ruta == '/api/exportar-pdf':
@@ -131,7 +141,13 @@ def aplicacion(environ, start_response):
             return responder(start_response, '200 OK', {'ok': True, 'calendario': obtener_calendario(estado_cal, fecha_param)}, origin_ok)
         if metodo == 'GET' and ruta == '/api/perfil':
             return responder(start_response, '200 OK', {'perfil': leer_perfil(uid)}, origin_ok)
-        if metodo != 'POST' or ruta not in ('/api/perfil', '/api/simulacion', '/api/sincronizar', '/api/evaluar', '/api/alternar-materia', '/api/grafo', '/api/chat', '/api/estandarizar-plan', '/api/calendario'):
+        if metodo == 'GET' and ruta == '/api/planes-globales':
+            return responder(start_response, '200 OK', {'ok': True, 'plans': listar_planes_globales()}, origin_ok)
+        if metodo == 'GET' and ruta == '/api/notificaciones':
+            if not tiene_rol_gestion(usuario):
+                return responder(start_response, '403 Forbidden', {'error': 'Solo coordinadores y administradores pueden consultar alertas.'}, origin_ok)
+            return responder(start_response, '200 OK', {'ok': True, 'notificaciones': listar_notificaciones_gestion(usuario)}, origin_ok)
+        if metodo != 'POST' or ruta not in ('/api/perfil', '/api/simulacion', '/api/sincronizar', '/api/evaluar', '/api/alternar-materia', '/api/grafo', '/api/chat', '/api/estandarizar-plan', '/api/calendario', '/api/planes-globales', '/api/planes-globales/revisar', '/api/notificaciones/estado'):
             return responder(start_response, '404 Not Found', {'error': 'Ruta no encontrada'}, origin_ok)
         datos = recibir_json(environ)
         if ruta == '/api/chat':
@@ -163,6 +179,16 @@ def aplicacion(environ, start_response):
             )
         elif ruta == '/api/perfil':
             result = {'perfil': guardar_perfil(uid, datos.get('perfil'))}
+        elif ruta == '/api/planes-globales':
+            result = guardar_plan_global(datos.get('plan') if isinstance(datos.get('plan'), dict) else datos, usuario)
+        elif ruta == '/api/planes-globales/revisar':
+            if not tiene_rol_gestion(usuario):
+                return responder(start_response, '403 Forbidden', {'error': 'Solo coordinadores y administradores pueden revisar planes globales.'}, origin_ok)
+            result = revisar_plan_global(datos.get('planId'), datos.get('accion'), datos.get('notifId'), usuario)
+        elif ruta == '/api/notificaciones/estado':
+            if not tiene_rol_gestion(usuario):
+                return responder(start_response, '403 Forbidden', {'error': 'Solo coordinadores y administradores pueden gestionar notificaciones.'}, origin_ok)
+            result = actualizar_estado_notificacion(datos.get('id'), datos.get('accion', 'leida'), usuario)
         elif ruta == '/api/simulacion':
             result = ejecutar(datos.get('cantidad'), datos.get('repeticiones', 10), datos.get('conectar_todos', True))
         elif ruta == '/api/alternar-materia':

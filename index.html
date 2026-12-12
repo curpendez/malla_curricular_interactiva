@@ -24,6 +24,8 @@
       window.RutaUsuario = info.usuario;
       window.RutaBootstrapState = info.state;
       window.RutaBootstrapProfile = info.perfil || {};
+      window.RutaGlobalPlans = Array.isArray(info.globalPlans) ? info.globalPlans : [];
+      window.RutaNotificaciones = Array.isArray(info.notificaciones) ? info.notificaciones : [];
       // El código se mantiene integrado en index.html para funcionar con Go Live.
       const catResp = await fetch('assets/uam-catalog.json');
       if (!catResp.ok) throw new Error('Catálogo académico no disponible');

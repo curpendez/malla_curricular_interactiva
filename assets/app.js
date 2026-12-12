@@ -960,7 +960,26 @@ window.PlanParser = (() => {
 (() => {
   'use strict';
 
-  const UAM_CATALOG = Object.freeze((window.__UAM_CATALOG || []));
+  const UAM_BASE_CATALOG = Object.freeze((window.__UAM_CATALOG || []).map(p => ({ ...p, isGlobal: false })));
+  const UAM_CATALOG = [...UAM_BASE_CATALOG];
+  let GLOBAL_NOTIFS = Array.isArray(window.RutaNotificaciones) ? [...window.RutaNotificaciones] : [];
+  const isStaffUser = () => ['coordinador', 'administrador'].includes(String(window.RutaUsuario?.rol || '').trim().toLowerCase());
+  const globalApiBase = () => (location.hostname === '127.0.0.1' || location.hostname === 'localhost') ? 'http://127.0.0.1:5050' : '';
+  function mergeGlobalPlans(plans) {
+    UAM_CATALOG.length = 0;
+    const seen = new Set();
+    for (const p of UAM_BASE_CATALOG) {
+      UAM_CATALOG.push(p);
+      seen.add(p.id);
+    }
+    for (const raw of (Array.isArray(plans) ? plans : [])) {
+      if (!raw || !raw.id || !Array.isArray(raw.courses) || !raw.courses.length) continue;
+      if (seen.has(raw.id)) continue;
+      UAM_CATALOG.push({ ...raw, isGlobal: true });
+      seen.add(raw.id);
+    }
+  }
+  mergeGlobalPlans(window.RutaGlobalPlans || []);
   const UAM_FACULTIES = Object.freeze([
     { code: 'FCAE', name: 'Ciencias Administrativas y Económicas' },
     { code: 'FCJHRI', name: 'Ciencias Jurídicas, Humanidades y Relaciones Internacionales' },
@@ -2678,7 +2697,14 @@ window.PlanParser = (() => {
             <h3>Biblioteca de planes</h3>
             <p>Selecciona tu facultad y filtra por año para consultar el PDF o cargar la malla.</p>
           </div>
-          <div class="uam-catalog-counter">${selectedFac ? `${visiblePlans.length} ${visiblePlans.length === 1 ? 'plan' : 'planes'}` : `${UAM_FACULTIES.length} facultades · ${UAM_CATALOG.length} planes`}</div>
+          <div class="uam-catalog-head-actions">
+            <div class="uam-catalog-counter">${selectedFac ? `${visiblePlans.length} ${visiblePlans.length === 1 ? 'plan' : 'planes'}` : `${UAM_FACULTIES.length} facultades · ${UAM_CATALOG.length} planes`}</div>
+            <button type="button" class="btn primary uam-global-upload-btn" data-action="global-plan-open">${ic('upload')} Subir plan global</button>
+            ${isStaffUser() ? (() => {
+              const pend = GLOBAL_NOTIFS.filter(n => n.estado !== 'resuelta').length;
+              return `<button type="button" class="btn ghost uam-notif-open-btn ${pend ? 'has-alerts' : ''}" data-action="open-notifications">${ic('alert')} Alertas${pend ? `<span class="ra-notif-pill">${pend}</span>` : ''}</button>`;
+            })() : ''}
+          </div>
         </div>
         <div class="uam-catalog-filters">
           <label class="uam-catalog-field" for="uamCatalogFaculty">
@@ -2708,7 +2734,7 @@ window.PlanParser = (() => {
               ? visibleYears.map(year => `<section class="uam-year-section"><h4 class="uam-year-heading">${esc(year)}</h4><div class="uam-catalog-grid">${visiblePlans.filter(p => String(p.year || '').trim() === year).map(p => {
                   const used = state.careers.some(c => catalogForCareer(c)?.id === p.id);
                   return `<article class="uam-catalog-card">
-                    <div class="uam-catalog-top">${careerIcon(p)}<span class="uam-catalog-code">${esc(p.planCode)}</span></div>
+                    <div class="uam-catalog-top">${careerIcon(p)}<div class="uam-catalog-badges"><span class="uam-catalog-code">${esc(p.planCode)}</span>${p.isGlobal ? `<span class="uam-global-tag ${p.estadoRevision === 'pendiente_revision' ? 'is-warn' : ''}">${p.estadoRevision === 'pendiente_revision' ? 'En revisión' : 'Global'}</span>` : ''}</div></div>
                     <h4>${esc(p.name)}</h4>
                     <div class="uam-catalog-facts"><span>${p.courses.length} materias</span><span>${p.semesterCount} semestres</span><span>${p.creditTotal} créditos</span></div>
                     <div class="uam-catalog-buttons"><button type="button" class="btn uam-catalog-pdf" data-action="catalog-pdf" data-catalog="${esc(p.id)}" title="Abrir PDF original de ${esc(p.name)}">${ic('file')} PDF</button><button type="button" class="btn uam-catalog-load" data-action="catalog-load" data-catalog="${esc(p.id)}">${ic('grid')}${used ? 'Cargar otra vez' : 'Usar esta malla'}</button></div>
@@ -2719,6 +2745,302 @@ window.PlanParser = (() => {
       <p class="uam-catalog-disclaimer">Los códigos, materias, requisitos y créditos provienen de los PDF adjuntos. La columna «Relación» no se trata como prerrequisito. Cuando se cargan planes distintos, la app mantiene como máximo dos planes activos para su comparación; los documentos continúan siempre disponibles en esta biblioteca.</p>
     </section>`;
   }
+  let globalUploadDraft = null;
+
+  function arrayBufferToBase64(buffer) {
+    const bytes = new Uint8Array(buffer);
+    let binary = '';
+    const chunk = 0x2000;
+    for (let i = 0; i < bytes.length; i += chunk) {
+      binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+    }
+    return btoa(binary);
+  }
+
+  function syncTopbarNotifBell() {
+    if (!isStaffUser()) return;
+    const actions = document.querySelector('.topbar-actions');
+    if (!actions) return;
+    let btn = document.getElementById('raNotifBell');
+    if (!btn) {
+      btn = document.createElement('button');
+      btn.id = 'raNotifBell';
+      btn.type = 'button';
+      btn.className = 'ra-notif-bell';
+      btn.dataset.action = 'open-notifications';
+      btn.setAttribute('aria-label', 'Notificaciones de discrepancias');
+      btn.title = 'Notificaciones de planes de estudio';
+      actions.insertBefore(btn, actions.firstChild);
+    }
+    const pending = GLOBAL_NOTIFS.filter(n => n.estado !== 'resuelta').length;
+    btn.classList.toggle('has-alerts', pending > 0);
+    btn.innerHTML = `${ic('alert')}${pending ? `<span class="ra-notif-pill">${pending}</span>` : ''}`;
+  }
+
+  function openGlobalPlanModal() {
+    globalUploadDraft = null;
+    openModal(`
+      ${modalHead('Subir plan de estudios global', 'Se estandariza al formato oficial UAM para toda la comunidad. Cualquier discrepancia notifica a coordinadores y administradores.')}
+      <div class="m-body form" id="globalPlanBody">
+        <div class="uam-global-drop">
+          <p>Selecciona el archivo PDF del plan de estudios. Se extraerán materias, créditos, semestres y prerrequisitos automáticamente.</p>
+          <button type="button" class="btn primary" data-action="global-plan-pick">${ic('upload')} Elegir PDF del plan</button>
+          <input id="globalPlanFile" type="file" accept=".pdf,application/pdf" hidden>
+          <small id="globalPlanFileName">Ningún archivo seleccionado</small>
+        </div>
+        <div id="globalPlanFormFields" hidden>
+          <div class="f-row">
+            <label>Nombre de la carrera<input id="gpName" required placeholder="Ej. Ingeniería en Sistemas"></label>
+            <label>Código de plan<input id="gpCode" placeholder="Ej. 25-LTEC03"></label>
+          </div>
+          <div class="f-row">
+            <label>Facultad
+              <select id="gpFaculty">
+                ${UAM_FACULTIES.map(f => `<option value="${esc(f.code)}">${esc(f.code)} · ${esc(f.name)}</option>`).join('')}
+              </select>
+            </label>
+            <label>Año del plan<input id="gpYear" type="number" min="2015" max="2040" placeholder="2026"></label>
+          </div>
+          <div id="globalPlanSummary" class="uam-global-summary"></div>
+        </div>
+      </div>
+      <div class="m-foot">
+        <button type="button" class="btn ghost" data-action="close">Cancelar</button>
+        <button type="button" class="btn primary" id="gpSubmitBtn" data-action="global-plan-submit" disabled>${ic('check')} Estandarizar y publicar globalmente</button>
+      </div>`, true);
+  }
+
+  async function handleGlobalPlanFile(file) {
+    if (!file) return;
+    if (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') {
+      return toast('Debes seleccionar un archivo PDF.', 'err');
+    }
+    if (file.size > 15 * 1024 * 1024) {
+      return toast('El PDF supera el límite de 15 MB.', 'err');
+    }
+    const label = document.getElementById('globalPlanFileName');
+    const summaryEl = document.getElementById('globalPlanSummary');
+    const fieldsEl = document.getElementById('globalPlanFormFields');
+    const submitBtn = document.getElementById('gpSubmitBtn');
+    if (label) label.textContent = `Analizando «${file.name}»...`;
+    if (submitBtn) submitBtn.disabled = true;
+
+    try {
+      const pages = await PlanParser.extractPages(file);
+      let parsed = await PlanParser.parsePDF(file);
+      let usedAi = false;
+
+      if (!parsed || !parsed.strict || !parsed.courses?.length) {
+        if (label) label.textContent = `Formato no estándar detectado. Estandarizando «${file.name}»...`;
+        const textoPlano = (pages || [])
+          .flatMap(pg => (pg.rows || []).map(row => (row.items || []).map(it => it.str).join(' ')))
+          .join('\n').trim();
+        let apiKey = '';
+        try { apiKey = localStorage.getItem('rutaAcademica.geminiKey') || ''; } catch {}
+        const stdResp = await fetch(globalApiBase() + '/api/estandarizar-plan', {
+          method: 'POST', credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ texto: textoPlano, nombreArchivo: file.name, apiKey })
+        });
+        const stdData = await stdResp.json().catch(() => ({}));
+        if (stdResp.ok && stdData?.ok && Array.isArray(stdData.courses) && stdData.courses.length) {
+          parsed = {
+            name: stdData.name || file.name.replace(/\.pdf$/i, ''),
+            title: stdData.title || stdData.name || '',
+            planCode: stdData.planCode || '',
+            sourceTotal: stdData.creditTotal || null,
+            courses: stdData.courses,
+            strict: false
+          };
+          usedAi = true;
+        }
+      }
+
+      if (!parsed || !Array.isArray(parsed.courses) || !parsed.courses.length) {
+        throw new Error('No se pudieron extraer asignaturas válidas de este PDF.');
+      }
+
+      let pdfB64 = '';
+      if (file.size <= 2.2 * 1024 * 1024) {
+        pdfB64 = arrayBufferToBase64(await file.arrayBuffer());
+      }
+
+      const detectedCode = String(parsed.planCode || '').trim().toUpperCase();
+      const detectedName = String(parsed.name || parsed.title || file.name.replace(/\.pdf$/i, '')).trim();
+      const yyMatch = /^(\d{2})-/.exec(detectedCode) || /(20\d{2})/.exec(file.name);
+      const detectedYear = yyMatch ? (yyMatch[1].length === 2 ? '20' + yyMatch[1] : yyMatch[1]) : String(new Date().getFullYear());
+      const detectedFac = facultyForCatalogPlan({ planCode: detectedCode, name: detectedName });
+
+      globalUploadDraft = {
+        filename: file.name,
+        courses: parsed.courses,
+        sourceTotal: parsed.sourceTotal ?? null,
+        strict: !!parsed.strict,
+        usedAiStandardizer: usedAi,
+        pdf: pdfB64
+      };
+
+      if (fieldsEl) fieldsEl.hidden = false;
+      const gpName = document.getElementById('gpName');
+      const gpCode = document.getElementById('gpCode');
+      const gpFaculty = document.getElementById('gpFaculty');
+      const gpYear = document.getElementById('gpYear');
+      if (gpName) gpName.value = detectedName;
+      if (gpCode) gpCode.value = detectedCode;
+      if (gpFaculty) gpFaculty.value = detectedFac;
+      if (gpYear) gpYear.value = detectedYear;
+
+      const sems = Math.max(...parsed.courses.map(x => Number(x.semester) || 1), 1);
+      const crTotal = parsed.courses.reduce((acc, x) => acc + (Number(x.credits) || 0), 0);
+      if (label) label.textContent = `Archivo listo: ${file.name}${pdfB64 ? '' : ' (sin PDF binario adjunto por tamaño > 2.2 MB)'}`;
+      if (summaryEl) {
+        summaryEl.innerHTML = `
+          <div><b>${parsed.courses.length}</b> materias detectadas · <b>${sems}</b> semestres · <b>${crTotal}</b> créditos</div>
+          <small>${parsed.strict ? 'Estructura tabular estándar UAM detectada.' : 'Formato no estándar: se aplicará estandarización y se notificará a coordinación/administración para verificación.'}</small>
+        `;
+      }
+      if (submitBtn) submitBtn.disabled = false;
+    } catch (err) {
+      globalUploadDraft = null;
+      if (label) label.textContent = err?.message || 'Error al analizar el PDF.';
+      toast(err?.message || 'No se pudo procesar el PDF.', 'err');
+    }
+  }
+
+  async function submitGlobalPlan() {
+    if (!globalUploadDraft) return toast('Selecciona primero un PDF válido.', 'err');
+    const name = String(document.getElementById('gpName')?.value || '').trim();
+    const planCode = String(document.getElementById('gpCode')?.value || '').trim().toUpperCase();
+    const faculty = String(document.getElementById('gpFaculty')?.value || '').trim().toUpperCase();
+    const year = String(document.getElementById('gpYear')?.value || '').trim();
+    if (name.length < 3) return toast('Escribe el nombre de la carrera.', 'err');
+
+    const submitBtn = document.getElementById('gpSubmitBtn');
+    if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = 'Publicando...'; }
+    try {
+      const resp = await fetch(globalApiBase() + '/api/planes-globales', {
+        method: 'POST', credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          plan: {
+            ...globalUploadDraft,
+            name,
+            title: name.toUpperCase(),
+            planCode,
+            faculty,
+            year
+          }
+        })
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok || !data.ok) throw new Error(data.error || 'No se pudo publicar el plan global.');
+
+      const nextGlobals = [
+        data.plan,
+        ...UAM_CATALOG.filter(p => p.isGlobal && p.id !== data.plan.id)
+      ];
+      mergeGlobalPlans(nextGlobals);
+      if (data.notificacion && isStaffUser()) {
+        GLOBAL_NOTIFS = [data.notificacion, ...GLOBAL_NOTIFS.filter(n => n.id !== data.notificacion.id)];
+      }
+      ui.catalogFaculty = data.plan.faculty;
+      ui.catalogYear = String(data.plan.year || '');
+      globalUploadDraft = null;
+      closeModal();
+      render();
+      syncTopbarNotifBell();
+
+      const discCount = (data.discrepancies || []).length;
+      if (discCount) {
+        toast(`Plan publicado y estandarizado. Se detectaron ${discCount} discrepancia(s) y se notificó a coordinadores y administradores.`);
+      } else {
+        toast(`Plan «${data.plan.name}» estandarizado y publicado globalmente en ${data.plan.faculty}.`);
+      }
+    } catch (err) {
+      toast(err?.message || 'Error al publicar el plan global.', 'err');
+      if (submitBtn) { submitBtn.disabled = false; submitBtn.innerHTML = `${ic('check')} Estandarizar y publicar globalmente`; }
+    }
+  }
+
+  async function openNotificationsModal() {
+    if (!isStaffUser()) return;
+    try {
+      const resp = await fetch(globalApiBase() + '/api/notificaciones', { credentials: 'include', cache: 'no-store' });
+      const data = await resp.json().catch(() => ({}));
+      if (resp.ok && Array.isArray(data.notificaciones)) {
+        GLOBAL_NOTIFS = data.notificaciones;
+        syncTopbarNotifBell();
+      }
+    } catch {}
+
+    const listHtml = GLOBAL_NOTIFS.length
+      ? GLOBAL_NOTIFS.map(n => {
+          const resuelta = n.estado === 'resuelta';
+          const items = Array.isArray(n.discrepancias) ? n.discrepancias : [];
+          return `<article class="ra-notif-item ${resuelta ? 'is-resolved' : 'is-pending'}">
+            <header>
+              <div>
+                <strong>${esc(n.titulo || 'Discrepancia de plan')}</strong>
+                <small>${esc(n.mensaje || '')}</small>
+              </div>
+              <span class="ra-notif-status ${resuelta ? 'ok' : 'warn'}">${resuelta ? 'Resuelta' : 'Pendiente'}</span>
+            </header>
+            ${items.length ? `<ul class="ra-notif-discs">${items.map(d => `<li class="sev-${esc(d.severidad || 'media')}"><b>[${esc((d.severidad || 'media').toUpperCase())}]</b> ${esc(d.detalle || d.codigo || '')}</li>`).join('')}</ul>` : ''}
+            <div class="ra-notif-actions">
+              ${!resuelta && n.plan_id ? `<button type="button" class="btn primary" data-action="global-plan-approve" data-plan-id="${esc(n.plan_id)}" data-notif-id="${esc(n.id)}">${ic('check')} Aprobar plan</button>` : ''}
+              ${!resuelta && n.plan_id ? `<button type="button" class="btn ghost ra-danger-btn" data-action="global-plan-delete" data-plan-id="${esc(n.plan_id)}" data-notif-id="${esc(n.id)}">${ic('trash')} Eliminar plan</button>` : ''}
+              ${!resuelta ? `<button type="button" class="btn ghost" data-action="notif-resolve" data-id="${esc(n.id)}">Marcar resuelta</button>` : `<small>Resuelta por ${esc(n.resuelta_por || 'gestión')}</small>`}
+            </div>
+          </article>`;
+        }).join('')
+      : '<div class="empty small"><h3>Sin notificaciones</h3><p>No hay discrepancias pendientes en los planes de estudio globales.</p></div>';
+
+    openModal(`
+      ${modalHead('Notificaciones de coordinación y administración', 'Discrepancias detectadas automáticamente al estandarizar planes globales')}
+      <div class="m-body ra-notif-list">${listHtml}</div>
+      <div class="m-foot"><button type="button" class="btn ghost" data-action="close">Cerrar</button></div>`, true);
+  }
+
+  async function markNotificationState(id, accion) {
+    try {
+      const resp = await fetch(globalApiBase() + '/api/notificaciones/estado', {
+        method: 'POST', credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, accion })
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok || !data.ok) throw new Error(data.error || 'No se pudo actualizar la notificación.');
+      GLOBAL_NOTIFS = data.notificaciones || GLOBAL_NOTIFS;
+      syncTopbarNotifBell();
+      openNotificationsModal();
+      render();
+    } catch (err) {
+      toast(err?.message || 'Error actualizando notificación.', 'err');
+    }
+  }
+
+  async function reviewGlobalPlan(planId, accion, notifId) {
+    if (accion === 'eliminar' && !confirm('¿Eliminar este plan global de la biblioteca para todos los usuarios?')) return;
+    try {
+      const resp = await fetch(globalApiBase() + '/api/planes-globales/revisar', {
+        method: 'POST', credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ planId, accion, notifId })
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok || !data.ok) throw new Error(data.error || 'No se pudo completar la revisión.');
+      mergeGlobalPlans(data.globalPlans || []);
+      GLOBAL_NOTIFS = data.notificaciones || [];
+      syncTopbarNotifBell();
+      openNotificationsModal();
+      render();
+      toast(accion === 'aprobar' ? 'Plan verificado y aprobado.' : 'Plan global eliminado.');
+    } catch (err) {
+      toast(err?.message || 'Error en la revisión del plan.', 'err');
+    }
+  }
+
+  setTimeout(syncTopbarNotifBell, 120);
   if (!window.__raCatalogSelectBound) {
     window.__raCatalogSelectBound = true;
     document.addEventListener('change', e => {
@@ -2729,12 +3051,16 @@ window.PlanParser = (() => {
       } else if (e.target.id === 'uamCatalogYear') {
         ui.catalogYear = e.target.value || '';
         render();
+      } else if (e.target.id === 'globalPlanFile') {
+        handleGlobalPlanFile(e.target.files?.[0]);
+        e.target.value = '';
       }
     });
   }
   function showCatalogPdf(id) {
     const p=catalogById(id);
     if (!p) return toast('No encontramos ese documento PDF','err');
+    if (!p.pdf) return toast('Este plan global se publicó estandarizado sin PDF adjunto.');
     try {
       const raw=atob(p.pdf); const bytes=new Uint8Array(raw.length);
       for(let z=0;z<raw.length;z++)bytes[z]=raw.charCodeAt(z);
@@ -5606,6 +5932,13 @@ window.PlanParser = (() => {
       case 'sem-all': markSemester(+t.dataset.sem); break;
       case 'catalog-pdf': showCatalogPdf(t.dataset.catalog); break;
       case 'catalog-load': selectCatalogSlot(t.dataset.catalog); break;
+      case 'global-plan-open': openGlobalPlanModal(); break;
+      case 'global-plan-pick': document.getElementById('globalPlanFile')?.click(); break;
+      case 'global-plan-submit': submitGlobalPlan(); break;
+      case 'open-notifications': openNotificationsModal(); break;
+      case 'notif-resolve': markNotificationState(t.dataset.id, 'resuelta'); break;
+      case 'global-plan-approve': reviewGlobalPlan(t.dataset.planId, 'aprobar', t.dataset.notifId || ''); break;
+      case 'global-plan-delete': reviewGlobalPlan(t.dataset.planId, 'eliminar', t.dataset.notifId || ''); break;
       case 'catalog-slot': confirmCatalogSlot(t.dataset.catalog, i); break;
       case 'pick': $('#file' + i)?.click(); break;
       case 'open-plan': state.active = i; closeModal(); go('plan'); break;
