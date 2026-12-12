@@ -4064,3 +4064,87 @@ code, pre, output, .course-code, .materia-codigo, [data-ra-value] {
   gap: 8px;
 }
 .ra-danger-btn { color: #ef4444 !important; border-color: rgba(239,68,68,.38) !important; }
+
+
+/* RA_ROLES_ADMIN */
+.ra-roles-bell { font-size: 12.5px; font-weight: 700; }
+.ra-roles-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.ra-roles-summary span {
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  border: 1px solid var(--ra-border, rgba(148,163,184,.28));
+  background: var(--ra-soft, rgba(148,163,184,.08));
+}
+.ra-roles-toolbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.ra-roles-toolbar input,
+.ra-roles-toolbar select,
+.ra-role-select {
+  min-height: 40px;
+  padding: 8px 11px;
+  border-radius: 10px;
+  border: 1px solid var(--ra-border, rgba(148,163,184,.32));
+  background: var(--ra-card, var(--card-bg, #fff));
+  color: inherit;
+  font-size: 13.5px;
+}
+.ra-roles-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 55vh;
+  overflow-y: auto;
+}
+.ra-role-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 13px;
+  border: 1px solid var(--ra-border, rgba(148,163,184,.26));
+  background: var(--ra-card, transparent);
+}
+.ra-role-user { min-width: 190px; flex: 1 1 220px; }
+.ra-role-user strong { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 14px; }
+.ra-role-user small { display: block; margin-top: 2px; font-size: 12px; opacity: .78; word-break: break-all; }
+.ra-role-me, .ra-role-env {
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: .04em;
+  background: color-mix(in srgb, var(--ra-accent, #0099A8) 18%, transparent);
+  color: var(--ra-accent, #0099A8);
+}
+.ra-role-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.ra-role-badge {
+  padding: 4px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 750;
+}
+.ra-role-badge.is-administrador { background: rgba(239,68,68,.16); color: #ef4444; }
+.ra-role-badge.is-coordinador { background: rgba(245,158,11,.16); color: #f59e0b; }
+.ra-role-badge.is-estudiante { background: rgba(148,163,184,.18); color: var(--muted, #94a3b8); }
+.ra-role-save-btn { min-height: 38px !important; padding: 6px 12px !important; font-size: 12.5px !important; }
+@media (max-width: 600px) {
+  .ra-roles-toolbar { grid-template-columns: minmax(0, 1fr); }
+  .ra-roles-bell-label { display: none; }
+}

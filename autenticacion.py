@@ -179,8 +179,18 @@ def derivar_clave(clave, sal):
     return hashlib.pbkdf2_hmac('sha256', clave.encode('utf-8'), sal, ITERATIONS)
 
 
+def _es_admin_env(correo):
+    raw = os.environ.get('ADMIN_EMAILS', '')
+    if not raw:
+        return False
+    correos = {c.strip().lower() for c in raw.split(',') if c.strip()}
+    return str(correo or '').strip().lower() in correos
+
+
 def publico(usuario):
-    return {'id': usuario['id'], 'nombre': usuario['nombre'], 'correo': usuario['correo'], 'rol': normalizar_rol(usuario.get('rol'))}
+    correo = usuario.get('correo', '')
+    rol = 'administrador' if _es_admin_env(correo) else normalizar_rol(usuario.get('rol'))
+    return {'id': usuario['id'], 'nombre': usuario['nombre'], 'correo': correo, 'rol': rol}
 
 
 def _extraer_resumen_academico(usuario_id, state):
@@ -599,3 +609,104 @@ def cookie_sesion(token, environ):
 def cookie_borrada():
     secure = '; Secure' if os.environ.get('VERCEL') else ''
     return f'ra_sesion=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0{secure}'
+
+
+
+_ORDEN_ROLES = {'administrador': 0, 'coordinador': 1, 'estudiante': 2}
+
+
+def listar_usuarios_roles():
+    """Devuelve todos los usuarios registrados con su rol vigente."""
+    filas = []
+    if supabase_activo():
+        try:
+            datos = sb_select('usuarios', select='id,nombre,correo,rol,creado_en', order='nombre.asc', limit='500')
+        except Exception:
+            datos = sb_select('usuarios', select='id,nombre,correo,creado_en', order='nombre.asc', limit='500')
+        for u in (datos or []):
+            if not isinstance(u, dict) or not u.get('id'):
+                continue
+            correo = str(u.get('correo') or '').strip().lower()
+            protegido = _es_admin_env(correo)
+            rol = 'administrador' if protegido else normalizar_rol(u.get('rol'))
+            filas.append({
+                'id': str(u['id']),
+                'nombre': str(u.get('nombre') or correo),
+                'correo': correo,
+                'rol': rol,
+                'protegido': protegido,
+                'creado_en': str(u.get('creado_en') or ''),
+            })
+    else:
+        with LOCK:
+            if USUARIOS.exists():
+                for path in USUARIOS.glob('*.json'):
+                    u = leer_json(path)
+                    if not isinstance(u, dict) or not u.get('id'):
+                        continue
+                    correo = str(u.get('correo') or '').strip().lower()
+                    protegido = _es_admin_env(correo)
+                    rol = 'administrador' if protegido else normalizar_rol(u.get('rol'))
+                    filas.append({
+                        'id': str(u['id']),
+                        'nombre': str(u.get('nombre') or correo),
+                        'correo': correo,
+                        'rol': rol,
+                        'protegido': protegido,
+                        'creado_en': str(u.get('creado_en') or ''),
+                    })
+
+    filas.sort(key=lambda x: (_ORDEN_ROLES.get(x['rol'], 9), x['nombre'].lower(), x['correo']))
+    return filas
+
+
+def actualizar_rol_usuario(target_id, nuevo_rol, actor):
+    """Cambia el rol de un usuario; solo permitido para administradores."""
+    if not es_administrador(actor):
+        raise ValueError('Solo los administradores pueden cambiar roles.')
+    target_id = str(target_id or '').strip()
+    rol_norm = str(nuevo_rol or '').strip().lower()
+    if not target_id:
+        raise ValueError('Usuario inválido.')
+    if rol_norm not in ROLES_VALIDOS:
+        raise ValueError('Rol inválido. Usa estudiante, coordinador o administrador.')
+
+    todos = listar_usuarios_roles()
+    objetivo = next((u for u in todos if u['id'] == target_id), None)
+    if not objetivo:
+        raise ValueError('No se encontró el usuario indicado.')
+    if objetivo.get('protegido') and rol_norm != 'administrador':
+        raise ValueError('Este correo está fijado como administrador en ADMIN_EMAILS del servidor.')
+
+    admins_actuales = [u for u in todos if u['rol'] == 'administrador']
+    if objetivo['rol'] == 'administrador' and rol_norm != 'administrador' and len(admins_actuales) <= 1:
+        raise ValueError('Debe permanecer al menos un administrador activo en la plataforma.')
+
+    ahora = _iso_utc()
+    if supabase_activo():
+        try:
+            sb_patch('usuarios', {'rol': rol_norm, 'actualizado_en': ahora}, id=f'eq.{target_id}')
+        except Exception as exc:
+            raise ValueError(
+                'No se pudo actualizar el rol en Supabase. Verifica que exista la columna "rol" en public.usuarios.'
+            ) from exc
+    else:
+        with LOCK:
+            actualizado = False
+            if USUARIOS.exists():
+                for path in USUARIOS.glob('*.json'):
+                    u = leer_json(path)
+                    if isinstance(u, dict) and str(u.get('id')) == target_id:
+                        u['rol'] = rol_norm
+                        u['actualizado_en'] = ahora
+                        tmp = path.with_suffix('.tmp')
+                        tmp.write_text(json.dumps(u, ensure_ascii=False, indent=2), encoding='utf-8')
+                        tmp.replace(path)
+                        actualizado = True
+                        break
+            if not actualizado:
+                raise ValueError('No se encontró el archivo del usuario en almacenamiento local.')
+
+    lista_actualizada = listar_usuarios_roles()
+    usuario_actualizado = next((u for u in lista_actualizada if u['id'] == target_id), {**objetivo, 'rol': rol_norm})
+    return {'ok': True, 'usuario': usuario_actualizado, 'usuarios': lista_actualizada}

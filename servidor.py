@@ -14,7 +14,7 @@ from chatbot_academico import consultar_chatbot, aplicar_accion_academica, gener
 from autenticacion import (preparar_archivos, registrar, autenticar, crear_sesion,
                            usuario_actual, cerrar_sesion, cookie_sesion, cookie_borrada,
                            leer_estado, guardar_estado, leer_perfil, guardar_perfil, eliminar_cuenta,
-                           tiene_rol_gestion)
+                           tiene_rol_gestion, es_administrador, listar_usuarios_roles, actualizar_rol_usuario)
 from catalogo_global import (listar_planes_globales, guardar_plan_global,
                              listar_notificaciones_gestion, actualizar_estado_notificacion,
                              revisar_plan_global)
@@ -147,7 +147,11 @@ def aplicacion(environ, start_response):
             if not tiene_rol_gestion(usuario):
                 return responder(start_response, '403 Forbidden', {'error': 'Solo coordinadores y administradores pueden consultar alertas.'}, origin_ok)
             return responder(start_response, '200 OK', {'ok': True, 'notificaciones': listar_notificaciones_gestion(usuario)}, origin_ok)
-        if metodo != 'POST' or ruta not in ('/api/perfil', '/api/simulacion', '/api/sincronizar', '/api/evaluar', '/api/alternar-materia', '/api/grafo', '/api/chat', '/api/estandarizar-plan', '/api/calendario', '/api/planes-globales', '/api/planes-globales/revisar', '/api/notificaciones/estado'):
+        if metodo == 'GET' and ruta == '/api/admin/usuarios':
+            if not es_administrador(usuario):
+                return responder(start_response, '403 Forbidden', {'error': 'Solo administradores pueden gestionar roles.'}, origin_ok)
+            return responder(start_response, '200 OK', {'ok': True, 'usuarios': listar_usuarios_roles()}, origin_ok)
+        if metodo != 'POST' or ruta not in ('/api/perfil', '/api/simulacion', '/api/sincronizar', '/api/evaluar', '/api/alternar-materia', '/api/grafo', '/api/chat', '/api/estandarizar-plan', '/api/calendario', '/api/planes-globales', '/api/planes-globales/revisar', '/api/notificaciones/estado', '/api/admin/usuarios/rol'):
             return responder(start_response, '404 Not Found', {'error': 'Ruta no encontrada'}, origin_ok)
         datos = recibir_json(environ)
         if ruta == '/api/chat':
@@ -189,6 +193,13 @@ def aplicacion(environ, start_response):
             if not tiene_rol_gestion(usuario):
                 return responder(start_response, '403 Forbidden', {'error': 'Solo coordinadores y administradores pueden gestionar notificaciones.'}, origin_ok)
             result = actualizar_estado_notificacion(datos.get('id'), datos.get('accion', 'leida'), usuario)
+        elif ruta == '/api/admin/usuarios/rol':
+            if not es_administrador(usuario):
+                return responder(start_response, '403 Forbidden', {'error': 'Solo administradores pueden cambiar roles.'}, origin_ok)
+            try:
+                result = actualizar_rol_usuario(datos.get('usuarioId'), datos.get('rol'), usuario)
+            except ValueError as exc:
+                return responder(start_response, '400 Bad Request', {'error': str(exc)}, origin_ok)
         elif ruta == '/api/simulacion':
             result = ejecutar(datos.get('cantidad'), datos.get('repeticiones', 10), datos.get('conectar_todos', True))
         elif ruta == '/api/alternar-materia':

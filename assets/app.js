@@ -964,6 +964,7 @@ window.PlanParser = (() => {
   const UAM_CATALOG = [...UAM_BASE_CATALOG];
   let GLOBAL_NOTIFS = Array.isArray(window.RutaNotificaciones) ? [...window.RutaNotificaciones] : [];
   const isStaffUser = () => ['coordinador', 'administrador'].includes(String(window.RutaUsuario?.rol || '').trim().toLowerCase());
+  const isAdminUser = () => String(window.RutaUsuario?.rol || '').trim().toLowerCase() === 'administrador';
   const globalApiBase = () => (location.hostname === '127.0.0.1' || location.hostname === 'localhost') ? 'http://127.0.0.1:5050' : '';
   function mergeGlobalPlans(plans) {
     UAM_CATALOG.length = 0;
@@ -2704,6 +2705,7 @@ window.PlanParser = (() => {
               const pend = GLOBAL_NOTIFS.filter(n => n.estado !== 'resuelta').length;
               return `<button type="button" class="btn ghost uam-notif-open-btn ${pend ? 'has-alerts' : ''}" data-action="open-notifications">${ic('alert')} Alertas${pend ? `<span class="ra-notif-pill">${pend}</span>` : ''}</button>`;
             })() : ''}
+            ${isAdminUser() ? `<button type="button" class="btn ghost uam-roles-open-btn" data-action="open-roles-admin">${ic('lock')} Roles</button>` : ''}
           </div>
         </div>
         <div class="uam-catalog-filters">
@@ -2775,6 +2777,18 @@ window.PlanParser = (() => {
     const pending = GLOBAL_NOTIFS.filter(n => n.estado !== 'resuelta').length;
     btn.classList.toggle('has-alerts', pending > 0);
     btn.innerHTML = `${ic('alert')}${pending ? `<span class="ra-notif-pill">${pending}</span>` : ''}`;
+
+    if (isAdminUser() && !document.getElementById('raRolesBtn')) {
+      const rbtn = document.createElement('button');
+      rbtn.id = 'raRolesBtn';
+      rbtn.type = 'button';
+      rbtn.className = 'ra-notif-bell ra-roles-bell';
+      rbtn.dataset.action = 'open-roles-admin';
+      rbtn.setAttribute('aria-label', 'Gestión de roles');
+      rbtn.title = 'Gestionar coordinadores y administradores';
+      rbtn.innerHTML = `${ic('lock')}<span class="ra-roles-bell-label">Roles</span>`;
+      actions.insertBefore(rbtn, btn);
+    }
   }
 
   function openGlobalPlanModal() {
@@ -3038,6 +3052,136 @@ window.PlanParser = (() => {
     } catch (err) {
       toast(err?.message || 'Error en la revisión del plan.', 'err');
     }
+  }
+
+  let ADMIN_USERS_CACHE = [];
+  const ROLE_LABELS = { administrador: 'Administrador', coordinador: 'Coordinador', estudiante: 'Estudiante' };
+
+  function renderRolesAdminList(query = '', roleFilter = 'all') {
+    const q = String(query || '').trim().toLowerCase();
+    const filtered = ADMIN_USERS_CACHE.filter(u => {
+      if (roleFilter !== 'all' && u.rol !== roleFilter) return false;
+      if (!q) return true;
+      return `${u.nombre || ''} ${u.correo || ''} ${u.rol || ''}`.toLowerCase().includes(q);
+    });
+    if (!filtered.length) {
+      return '<div class="empty small"><h3>Sin coincidencias</h3><p>No hay usuarios que coincidan con ese filtro.</p></div>';
+    }
+    const myId = String(window.RutaUsuario?.id || '');
+    return filtered.map(u => {
+      const isMe = String(u.id) === myId;
+      return `<article class="ra-role-row" data-role-row="${esc(u.id)}">
+        <div class="ra-role-user">
+          <strong>${esc(u.nombre || u.correo)}${isMe ? ' <span class="ra-role-me">Tú</span>' : ''}${u.protegido ? ' <span class="ra-role-env">ENV</span>' : ''}</strong>
+          <small>${esc(u.correo)}</small>
+        </div>
+        <div class="ra-role-controls">
+          <span class="ra-role-badge is-${esc(u.rol)}">${esc(ROLE_LABELS[u.rol] || u.rol)}</span>
+          <select class="ra-role-select" data-role-select="${esc(u.id)}" aria-label="Rol de ${esc(u.nombre || u.correo)}" ${u.protegido ? 'disabled title="Fijado por ADMIN_EMAILS"' : ''}>
+            <option value="estudiante" ${u.rol === 'estudiante' ? 'selected' : ''}>Estudiante</option>
+            <option value="coordinador" ${u.rol === 'coordinador' ? 'selected' : ''}>Coordinador</option>
+            <option value="administrador" ${u.rol === 'administrador' ? 'selected' : ''}>Administrador</option>
+          </select>
+          <button type="button" class="btn primary ra-role-save-btn" data-action="role-save" data-user-id="${esc(u.id)}" ${u.protegido ? 'disabled' : ''}>Guardar</button>
+        </div>
+      </article>`;
+    }).join('');
+  }
+
+  function refreshRolesAdminModalDom() {
+    const listEl = document.getElementById('raRolesList');
+    const summaryEl = document.getElementById('raRolesSummary');
+    if (!listEl) return;
+    const q = document.getElementById('raRolesSearch')?.value || '';
+    const rf = document.getElementById('raRolesFilter')?.value || 'all';
+    const admins = ADMIN_USERS_CACHE.filter(u => u.rol === 'administrador').length;
+    const coords = ADMIN_USERS_CACHE.filter(u => u.rol === 'coordinador').length;
+    const ests = ADMIN_USERS_CACHE.filter(u => u.rol === 'estudiante').length;
+    if (summaryEl) {
+      summaryEl.innerHTML = `<span><b>${ADMIN_USERS_CACHE.length}</b> usuarios</span><span><b>${admins}</b> administradores</span><span><b>${coords}</b> coordinadores</span><span><b>${ests}</b> estudiantes</span>`;
+    }
+    listEl.innerHTML = renderRolesAdminList(q, rf);
+  }
+
+  async function openRolesAdminModal() {
+    if (!isAdminUser()) return toast('Solo administradores pueden gestionar roles.', 'err');
+    openModal(`
+      ${modalHead('Gestión de roles', 'Asigna coordinadores y administradores para revisar planes globales y alertas')}
+      <div class="m-body">
+        <div class="ra-roles-summary" id="raRolesSummary"><span>Cargando usuarios...</span></div>
+        <div class="ra-roles-toolbar">
+          <input id="raRolesSearch" type="search" autocomplete="off" placeholder="Buscar por nombre o correo @uamv.edu.ni...">
+          <select id="raRolesFilter" aria-label="Filtrar por rol">
+            <option value="all">Todos los roles</option>
+            <option value="administrador">Administradores</option>
+            <option value="coordinador">Coordinadores</option>
+            <option value="estudiante">Estudiantes</option>
+          </select>
+        </div>
+        <div class="ra-roles-list" id="raRolesList"><div class="empty small"><p>Consultando cuentas registradas...</p></div></div>
+      </div>
+      <div class="m-foot">
+        <button type="button" class="btn ghost" data-action="open-notifications">${ic('alert')} Ver alertas</button>
+        <button type="button" class="btn ghost" data-action="close">Cerrar</button>
+      </div>`, true);
+
+    try {
+      const resp = await fetch(globalApiBase() + '/api/admin/usuarios', { credentials: 'include', cache: 'no-store' });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok || !data.ok) throw new Error(data.error || 'No se pudo cargar la lista de usuarios.');
+      ADMIN_USERS_CACHE = Array.isArray(data.usuarios) ? data.usuarios : [];
+      refreshRolesAdminModalDom();
+    } catch (err) {
+      const listEl = document.getElementById('raRolesList');
+      if (listEl) listEl.innerHTML = `<div class="empty small"><h3>Error al cargar</h3><p>${esc(err?.message || 'No disponible')}</p></div>`;
+      toast(err?.message || 'Error al cargar usuarios.', 'err');
+    }
+  }
+
+  async function saveUserRoleFromRow(userId) {
+    if (!isAdminUser() || !userId) return;
+    const select = [...document.querySelectorAll('[data-role-select]')].find(el => el.dataset.roleSelect === String(userId));
+    const btn = [...document.querySelectorAll('[data-action="role-save"]')].find(el => el.dataset.userId === String(userId));
+    const current = ADMIN_USERS_CACHE.find(u => String(u.id) === String(userId));
+    const nextRole = select?.value || '';
+    if (!nextRole) return;
+    if (current && current.rol === nextRole) return toast('Ese usuario ya tiene ese rol.');
+    if (String(userId) === String(window.RutaUsuario?.id || '') && nextRole !== 'administrador') {
+      if (!confirm('Estás cambiando tu propio rol y perderás acceso al panel de administración. ¿Continuar?')) return;
+    }
+
+    if (btn) { btn.disabled = true; btn.textContent = 'Guardando...'; }
+    try {
+      const resp = await fetch(globalApiBase() + '/api/admin/usuarios/rol', {
+        method: 'POST', credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ usuarioId: userId, rol: nextRole })
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok || !data.ok) throw new Error(data.error || 'No se pudo actualizar el rol.');
+      ADMIN_USERS_CACHE = Array.isArray(data.usuarios) ? data.usuarios : ADMIN_USERS_CACHE;
+      if (String(userId) === String(window.RutaUsuario?.id || '')) {
+        window.RutaUsuario.rol = nextRole;
+        closeModal();
+        location.reload();
+        return;
+      }
+      refreshRolesAdminModalDom();
+      toast(`Rol de ${data.usuario?.nombre || current?.nombre || 'usuario'} actualizado a ${ROLE_LABELS[nextRole] || nextRole}.`);
+    } catch (err) {
+      toast(err?.message || 'Error al actualizar el rol.', 'err');
+      if (btn) { btn.disabled = false; btn.textContent = 'Guardar'; }
+    }
+  }
+
+  if (!window.__raRolesFilterBound) {
+    window.__raRolesFilterBound = true;
+    document.addEventListener('input', e => {
+      if (e.target.id === 'raRolesSearch') refreshRolesAdminModalDom();
+    });
+    document.addEventListener('change', e => {
+      if (e.target.id === 'raRolesFilter') refreshRolesAdminModalDom();
+    });
   }
 
   setTimeout(syncTopbarNotifBell, 120);
@@ -5936,6 +6080,8 @@ window.PlanParser = (() => {
       case 'global-plan-pick': document.getElementById('globalPlanFile')?.click(); break;
       case 'global-plan-submit': submitGlobalPlan(); break;
       case 'open-notifications': openNotificationsModal(); break;
+      case 'open-roles-admin': openRolesAdminModal(); break;
+      case 'role-save': saveUserRoleFromRow(t.dataset.userId); break;
       case 'notif-resolve': markNotificationState(t.dataset.id, 'resuelta'); break;
       case 'global-plan-approve': reviewGlobalPlan(t.dataset.planId, 'aprobar', t.dataset.notifId || ''); break;
       case 'global-plan-delete': reviewGlobalPlan(t.dataset.planId, 'eliminar', t.dataset.notifId || ''); break;
