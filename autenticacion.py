@@ -271,7 +271,7 @@ def registrar(nombre, correo, clave):
         if existentes:
             raise ValueError('Ya existe una cuenta con ese correo.')
         ahora = _iso_utc()
-        sb_insert('usuarios', {
+        nuevo_usuario = {
             'id': usuario_id,
             'nombre': nombre,
             'correo': correo,
@@ -280,7 +280,12 @@ def registrar(nombre, correo, clave):
             'perfil': perfil,
             'creado_en': ahora,
             'actualizado_en': ahora,
-        })
+        }
+        try:
+            sb_insert('usuarios', nuevo_usuario)
+        except Exception:
+            nuevo_usuario.pop('rol', None)
+            sb_insert('usuarios', nuevo_usuario)
         return {'id': usuario_id, 'nombre': nombre, 'correo': correo, 'rol': 'estudiante'}
 
     with LOCK:
@@ -305,7 +310,10 @@ def autenticar(correo, clave):
         raise ValueError('Utilizá tu usuario o correo institucional @uamv.edu.ni.')
 
     if supabase_activo():
-        filas = sb_select('usuarios', select='id,nombre,correo,datos', correo=f'eq.{correo}', limit='1')
+        try:
+            filas = sb_select('usuarios', select='id,nombre,correo,rol,datos', correo=f'eq.{correo}', limit='1')
+        except Exception:
+            filas = sb_select('usuarios', select='id,nombre,correo,datos', correo=f'eq.{correo}', limit='1')
         usuario = filas[0] if filas else None
         sec = (usuario.get('datos') or {}).get('seguridad', {}) if usuario else {}
         valido = False
@@ -397,7 +405,10 @@ def usuario_actual(environ):
             except Exception:
                 pass
             return None
-        usuarios = sb_select('usuarios', select='id,nombre,correo,rol', id=f"eq.{sesion['usuario_id']}", limit='1')
+        try:
+            usuarios = sb_select('usuarios', select='id,nombre,correo,rol', id=f"eq.{sesion['usuario_id']}", limit='1')
+        except Exception:
+            usuarios = sb_select('usuarios', select='id,nombre,correo', id=f"eq.{sesion['usuario_id']}", limit='1')
         return publico(usuarios[0]) if usuarios else None
 
     with LOCK:

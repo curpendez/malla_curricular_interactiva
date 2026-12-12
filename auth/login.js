@@ -112,7 +112,9 @@
     }
   });
 
-  fetch(API + '/me', {credentials: 'include'}).then(response => {
-    if (response.ok) location.replace('./index.html');
-  }).catch(() => {});
+  if (!new URLSearchParams(location.search).has('relogin')) {
+    fetch(API + '/me', {credentials: 'include', cache: 'no-store'}).then(response => {
+      if (response.ok) location.replace('./index.html');
+    }).catch(() => {});
+  }
 })();

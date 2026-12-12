@@ -11,7 +11,14 @@
   async function inicializar() {
     try {
       const respuesta = await fetch(((location.hostname==='127.0.0.1'||location.hostname==='localhost')?'http://127.0.0.1:5050':'')+'/api/bootstrap', {credentials:'include', cache:'no-store'});
-      if (!respuesta.ok) throw new Error('Sesión no disponible');
+      if (respuesta.status === 401) {
+        location.replace('login.html?relogin=1');
+        return;
+      }
+      if (!respuesta.ok) {
+        const detalle = await respuesta.text().catch(() => '');
+        throw new Error(`Error del servidor (${respuesta.status}): ${detalle.slice(0, 180)}`);
+      }
       const info = await respuesta.json();
       if (!info.usuario?.id) throw new Error('Usuario inválido');
       window.RutaUsuario = info.usuario;
@@ -35,7 +42,13 @@
       document.getElementById('ra-auth-guard')?.remove();
     } catch(error) {
       console.warn('Acceso no disponible:',error);
-      location.replace('login.html');
+      document.getElementById('ra-auth-guard')?.remove();
+      const caja = document.getElementById('ra-diagnostico');
+      const errEl = document.getElementById('ra-errores');
+      if (caja && errEl) {
+        caja.style.display = 'block';
+        errEl.textContent = (error && error.message ? error.message : String(error)) + '\nRecarga la página o vuelve a login.html';
+      }
     }
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', inicializar, {once:true});
