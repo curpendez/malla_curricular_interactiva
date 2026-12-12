@@ -571,6 +571,34 @@ def normalizar_tematica_global(valor):
     return 'usual'
 
 
+def _leer_tematica_desde_usuarios():
+    for params in (
+        {'select': 'datos', 'correo': 'eq.cupena@uamv.edu.ni', 'limit': '1'},
+        {'select': 'datos', 'limit': '50'},
+    ):
+        try:
+            filas = sb_select('usuarios', **params)
+            for row in (filas or []):
+                datos = row.get('datos') if isinstance(row, dict) else None
+                if isinstance(datos, dict) and datos.get('tematica_global'):
+                    return normalizar_tematica_global(datos.get('tematica_global'))
+        except Exception:
+            continue
+    return None
+
+
+def _guardar_tematica_en_usuarios(raw, usuario):
+    filas = sb_select('usuarios', select='id,datos', correo='eq.cupena@uamv.edu.ni', limit='1')
+    if not filas and isinstance(usuario, dict) and usuario.get('id'):
+        filas = sb_select('usuarios', select='id,datos', id=f"eq.{usuario['id']}", limit='1')
+    if not filas:
+        raise ValueError('No se encontró un registro base en public.usuarios para guardar la temática global.')
+    row = filas[0]
+    datos_actuales = dict(row.get('datos') or {})
+    datos_actuales['tematica_global'] = raw
+    sb_patch('usuarios', {'datos': datos_actuales}, id=f"eq.{row['id']}")
+
+
 def obtener_tematica_global():
     """Devuelve la temática global vigente ('usual' o 'navidena') para todos los usuarios."""
     if supabase_activo():
@@ -582,7 +610,9 @@ def obtener_tematica_global():
                     return normalizar_tematica_global(val.get('tematica'))
                 return normalizar_tematica_global(val)
         except Exception:
-            pass
+            respaldo = _leer_tematica_desde_usuarios()
+            if respaldo:
+                return respaldo
     with LOCK:
         cfg = _leer_local(CONFIG_GLOBAL_FILE, {})
         if isinstance(cfg, dict) and cfg.get('tematica'):
@@ -591,7 +621,7 @@ def obtener_tematica_global():
 
 
 def guardar_tematica_global(tematica, usuario):
-    """Guarda la temática global en Supabase (o respaldo local) para aplicarla a todos los usuarios."""
+    """Guarda la temática global en Supabase (o respaldo en usuarios.datos) para todos los usuarios."""
     raw = _sin_acentos(str(tematica or '')).strip().lower()
     if raw not in ('usual', 'navidena'):
         raise ValueError('Temática inválida. Opciones permitidas: usual o navidena.')
@@ -608,10 +638,11 @@ def guardar_tematica_global(tematica, usuario):
     if supabase_activo():
         try:
             sb_insert('configuracion_global', registro, upsert=True, on_conflict='clave')
-        except Exception as exc:
-            raise ValueError(
-                f'No se pudo guardar la temática global en Supabase. Ejecuta el SQL de public.configuracion_global. Detalle: {exc}'
-            ) from exc
+        except Exception:
+            try:
+                _guardar_tematica_en_usuarios(raw, usuario)
+            except Exception as exc:
+                raise ValueError(f'No se pudo guardar la temática global en Supabase: {exc}') from exc
 
     try:
         with LOCK:
