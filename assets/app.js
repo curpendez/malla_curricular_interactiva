@@ -1205,7 +1205,8 @@ window.PlanParser = (() => {
     recommendationCareer: null,
     historyImport: null,
     evManageSem: '',
-    catalogFaculty: ''
+    catalogFaculty: '',
+    catalogYear: ''
   };
 
   const studyTimer = { total: 25 * 60, left: 25 * 60, running: false, course: state.studySelection.course || '', context: null, endsAt: 0 };
@@ -2667,46 +2668,69 @@ window.PlanParser = (() => {
       ${(() => {
         const selectedFac = UAM_FACULTIES.find(f => f.code === ui.catalogFaculty) || null;
         const countByFac = code => UAM_CATALOG.filter(p => facultyForCatalogPlan(p) === code).length;
-        if (!selectedFac) {
-          return `<div class="uam-catalog-heading">
-            <div><h3>Biblioteca de planes</h3><p>Selecciona primero tu facultad para ver los planes de estudios disponibles.</p></div>
-            <div class="uam-catalog-counter">${UAM_FACULTIES.length} facultades · ${UAM_CATALOG.length} planes</div>
-          </div>
-          <div class="uam-faculty-grid">${UAM_FACULTIES.map(f => {
-            const total = countByFac(f.code);
-            return `<button type="button" class="uam-faculty-card ${total ? '' : 'is-empty'}" data-action="catalog-faculty" data-faculty="${esc(f.code)}" title="${esc(f.name)}">
-              <span class="uam-faculty-code">${esc(f.code)}</span>
-              <span class="uam-faculty-name">${esc(f.name)}</span>
-              <span class="uam-faculty-meta">${total ? `${total} ${total === 1 ? 'plan disponible' : 'planes disponibles'}` : 'Sin planes cargados'}</span>
-            </button>`;
-          }).join('')}</div>`;
-        }
-        const plans = UAM_CATALOG.filter(p => facultyForCatalogPlan(p) === selectedFac.code);
-        const years = [...new Set(plans.map(p => p.year))].sort((a, b) => Number(b) - Number(a));
+        const facPlans = selectedFac ? UAM_CATALOG.filter(p => facultyForCatalogPlan(p) === selectedFac.code) : [];
+        const years = [...new Set(facPlans.map(p => String(p.year || '').trim()).filter(Boolean))].sort((a, b) => Number(b) - Number(a));
+        const selectedYear = years.includes(String(ui.catalogYear || '')) ? String(ui.catalogYear) : '';
+        const visiblePlans = selectedYear ? facPlans.filter(p => String(p.year || '').trim() === selectedYear) : facPlans;
+        const visibleYears = selectedYear ? [selectedYear] : years;
         return `<div class="uam-catalog-heading">
           <div>
-            <div class="uam-faculty-nav">
-              <button type="button" class="btn ghost uam-faculty-back" data-action="catalog-faculty" data-faculty="">← Facultades</button>
-              <span class="uam-faculty-active-pill">${esc(selectedFac.code)}</span>
-            </div>
-            <h3>${esc(selectedFac.code)} · ${esc(selectedFac.name)}</h3>
-            <p>Consulta los PDF originales o carga una malla de esta facultad.</p>
+            <h3>Biblioteca de planes</h3>
+            <p>Selecciona tu facultad y filtra por año para consultar el PDF o cargar la malla.</p>
           </div>
-          <div class="uam-catalog-counter">${plans.length} ${plans.length === 1 ? 'plan' : 'planes'}</div>
+          <div class="uam-catalog-counter">${selectedFac ? `${visiblePlans.length} ${visiblePlans.length === 1 ? 'plan' : 'planes'}` : `${UAM_FACULTIES.length} facultades · ${UAM_CATALOG.length} planes`}</div>
         </div>
-        <div class="uam-faculty-tabs" role="tablist" aria-label="Cambiar de facultad">${UAM_FACULTIES.map(f => `<button type="button" class="uam-faculty-tab ${f.code === selectedFac.code ? 'is-active' : ''}" data-action="catalog-faculty" data-faculty="${esc(f.code)}" title="${esc(f.name)}">${esc(f.code)} <small>${countByFac(f.code)}</small></button>`).join('')}</div>
-        ${plans.length ? years.map(year => `<section class="uam-year-section"><h4 class="uam-year-heading">${esc(year)}</h4><div class="uam-catalog-grid">${plans.filter(p => p.year === year).map(p => {
-          const used = state.careers.some(c => catalogForCareer(c)?.id === p.id);
-          return `<article class="uam-catalog-card">
-            <div class="uam-catalog-top">${careerIcon(p)}<span class="uam-catalog-code">${esc(p.planCode)}</span></div>
-            <h4>${esc(p.name)}</h4>
-            <div class="uam-catalog-facts"><span>${p.courses.length} materias</span><span>${p.semesterCount} semestres</span><span>${p.creditTotal} créditos</span></div>
-            <div class="uam-catalog-buttons"><button type="button" class="btn uam-catalog-pdf" data-action="catalog-pdf" data-catalog="${esc(p.id)}" title="Abrir PDF original de ${esc(p.name)}">${ic('file')} PDF</button><button type="button" class="btn uam-catalog-load" data-action="catalog-load" data-catalog="${esc(p.id)}">${ic('grid')}${used ? 'Cargar otra vez' : 'Usar esta malla'}</button></div>
-          </article>`;
-        }).join('')}</div></section>`).join('') : `<div class="empty small"><h3>Aún no hay planes en ${esc(selectedFac.code)}</h3><p>Todavía no hay mallas precargadas para ${esc(selectedFac.name)}. Puedes subir tu plan en PDF en la sección superior.</p></div>`}`;
+        <div class="uam-catalog-filters">
+          <label class="uam-catalog-field" for="uamCatalogFaculty">
+            <span>Facultad</span>
+            <select id="uamCatalogFaculty" aria-label="Seleccionar facultad">
+              <option value="">— Selecciona una facultad —</option>
+              ${UAM_FACULTIES.map(f => {
+                const total = countByFac(f.code);
+                return `<option value="${esc(f.code)}" ${ui.catalogFaculty === f.code ? 'selected' : ''}>${esc(f.code)} · ${esc(f.name)} (${total})</option>`;
+              }).join('')}
+            </select>
+          </label>
+          <label class="uam-catalog-field" for="uamCatalogYear">
+            <span>Año del plan</span>
+            <select id="uamCatalogYear" aria-label="Seleccionar año del plan" ${!selectedFac || !years.length ? 'disabled' : ''}>
+              ${!selectedFac
+                ? '<option value="">Selecciona primero una facultad</option>'
+                : (!years.length
+                    ? '<option value="">Sin años disponibles</option>'
+                    : `<option value="" ${!selectedYear ? 'selected' : ''}>Todos los años (${facPlans.length})</option>${years.map(y => `<option value="${esc(y)}" ${selectedYear === y ? 'selected' : ''}>${esc(y)} (${facPlans.filter(p => String(p.year || '').trim() === y).length})</option>`).join('')}`)}
+            </select>
+          </label>
+        </div>
+        ${!selectedFac
+          ? `<div class="empty small uam-catalog-placeholder"><h3>Selecciona una facultad</h3><p>Elige tu facultad en la lista desplegable (FCAE, FCJHRI, FCM, FIA, FMDCC, FUC o FO) para ver los planes disponibles.</p></div>`
+          : (visiblePlans.length
+              ? visibleYears.map(year => `<section class="uam-year-section"><h4 class="uam-year-heading">${esc(year)}</h4><div class="uam-catalog-grid">${visiblePlans.filter(p => String(p.year || '').trim() === year).map(p => {
+                  const used = state.careers.some(c => catalogForCareer(c)?.id === p.id);
+                  return `<article class="uam-catalog-card">
+                    <div class="uam-catalog-top">${careerIcon(p)}<span class="uam-catalog-code">${esc(p.planCode)}</span></div>
+                    <h4>${esc(p.name)}</h4>
+                    <div class="uam-catalog-facts"><span>${p.courses.length} materias</span><span>${p.semesterCount} semestres</span><span>${p.creditTotal} créditos</span></div>
+                    <div class="uam-catalog-buttons"><button type="button" class="btn uam-catalog-pdf" data-action="catalog-pdf" data-catalog="${esc(p.id)}" title="Abrir PDF original de ${esc(p.name)}">${ic('file')} PDF</button><button type="button" class="btn uam-catalog-load" data-action="catalog-load" data-catalog="${esc(p.id)}">${ic('grid')}${used ? 'Cargar otra vez' : 'Usar esta malla'}</button></div>
+                  </article>`;
+                }).join('')}</div></section>`).join('')
+              : `<div class="empty small uam-catalog-placeholder"><h3>Aún no hay planes en ${esc(selectedFac.code)}</h3><p>Todavía no hay mallas precargadas para ${esc(selectedFac.name)}. Puedes subir tu plan en PDF en la sección superior.</p></div>`)}`;
       })()}
       <p class="uam-catalog-disclaimer">Los códigos, materias, requisitos y créditos provienen de los PDF adjuntos. La columna «Relación» no se trata como prerrequisito. Cuando se cargan planes distintos, la app mantiene como máximo dos planes activos para su comparación; los documentos continúan siempre disponibles en esta biblioteca.</p>
     </section>`;
+  }
+  if (!window.__raCatalogSelectBound) {
+    window.__raCatalogSelectBound = true;
+    document.addEventListener('change', e => {
+      if (e.target.id === 'uamCatalogFaculty') {
+        ui.catalogFaculty = e.target.value || '';
+        ui.catalogYear = '';
+        render();
+      } else if (e.target.id === 'uamCatalogYear') {
+        ui.catalogYear = e.target.value || '';
+        render();
+      }
+    });
   }
   function showCatalogPdf(id) {
     const p=catalogById(id);

@@ -3881,98 +3881,51 @@ code, pre, output, .course-code, .materia-codigo, [data-ra-value] {
 
 
 /* RA_FACULTY_CATALOG */
-.uam-faculty-grid {
+.uam-catalog-filters {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
   gap: 12px;
   margin: 14px 0 18px;
 }
-.uam-faculty-card {
+.uam-catalog-field {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
   gap: 6px;
-  padding: 16px;
-  border-radius: 14px;
-  border: 1px solid var(--ra-border, var(--line, rgba(148,163,184,.25)));
-  background: var(--ra-card, var(--card-bg, #fff));
-  color: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition: transform .16s ease, border-color .16s ease, background .16s ease;
 }
-.uam-faculty-card:hover {
-  transform: translateY(-2px);
-  border-color: var(--ra-accent, #0099A8);
-  background: var(--route-selected, rgba(0,153,168,.08));
-}
-.uam-faculty-card.is-empty { opacity: .68; }
-.uam-faculty-code {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 5px 11px;
-  border-radius: 9px;
-  background: var(--ra-accent, #0099A8);
-  color: #fff;
-  font-weight: 800;
-  font-size: 14px;
-  letter-spacing: .06em;
-}
-.uam-faculty-name {
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 1.35;
-}
-.uam-faculty-meta {
-  margin-top: auto;
-  padding-top: 4px;
+.uam-catalog-field > span {
   font-size: 11.5px;
-  color: var(--muted, var(--route-muted, #64748b));
-}
-.uam-faculty-nav {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 8px;
-}
-.uam-faculty-back {
-  min-height: 32px !important;
-  padding: 4px 10px !important;
-  font-size: 12px !important;
-}
-.uam-faculty-active-pill {
-  padding: 3px 9px;
-  border-radius: 999px;
-  background: var(--ra-accent, #0099A8);
-  color: #fff;
-  font-weight: 750;
-  font-size: 11.5px;
-  letter-spacing: .05em;
-}
-.uam-faculty-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin: 0 0 14px;
-}
-.uam-faculty-tab {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 6px 11px;
-  border-radius: 999px;
-  border: 1px solid var(--ra-border, var(--line, rgba(148,163,184,.28)));
-  background: var(--ra-card, transparent);
-  color: inherit;
-  font-size: 12px;
   font-weight: 700;
   letter-spacing: .04em;
-  cursor: pointer;
+  text-transform: uppercase;
+  color: var(--muted, var(--route-muted, #64748b));
 }
-.uam-faculty-tab small { opacity: .7; font-weight: 600; }
-.uam-faculty-tab.is-active {
-  background: var(--ra-accent, #0099A8);
+.uam-catalog-field select {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--ra-border, var(--line, rgba(148,163,184,.32)));
+  background: var(--ra-card, var(--card-bg, #fff));
+  color: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color .16s ease, box-shadow .16s ease;
+}
+.uam-catalog-field select:focus {
+  outline: none;
   border-color: var(--ra-accent, #0099A8);
-  color: #fff;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ra-accent, #0099A8) 22%, transparent);
+}
+.uam-catalog-field select:disabled {
+  opacity: .55;
+  cursor: not-allowed;
+}
+.uam-catalog-placeholder {
+  margin: 8px 0 14px;
+}
+@media (max-width: 640px) {
+  .uam-catalog-filters {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
