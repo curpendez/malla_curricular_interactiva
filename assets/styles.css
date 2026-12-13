@@ -4695,11 +4695,32 @@ html.ruta-app body#raAppTheme.ra-theme-v2 .modal {
   backdrop-filter: blur(8px);
 }
 html.ruta-app body#raAppTheme.ra-theme-v2 .modal-card {
+  display: flex;
+  flex-direction: column;
+  max-height: min(90vh, 90dvh);
   border-radius: 22px !important;
   border: 1px solid var(--route-hero-border) !important;
   background: var(--ra-card) !important;
   box-shadow: 0 28px 70px -16px rgba(0, 0, 0, 0.45), var(--ra-card-rim) !important;
-  overflow: hidden;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+}
+html.ruta-app body#raAppTheme.ra-theme-v2 .modal-card:has(> .m-body) {
+  overflow: hidden !important;
+}
+html.ruta-app body#raAppTheme.ra-theme-v2 .modal-card:has(> .m-body) > .m-head,
+html.ruta-app body#raAppTheme.ra-theme-v2 .modal-card:has(> .m-body) > .m-foot {
+  flex: 0 0 auto;
+}
+html.ruta-app body#raAppTheme.ra-theme-v2 .modal-card:has(> .m-body) > .m-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto !important;
+  overscroll-behavior: contain;
+}
+html.ruta-app body#raAppTheme.ra-theme-v2 .modal-card > .m-foot {
+  position: relative;
+  z-index: 2;
 }
 html.ruta-app body#raAppTheme.ra-theme-v2 :is(input, select, textarea) {
   border-radius: 11px !important;
