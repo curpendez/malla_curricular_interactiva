@@ -3262,6 +3262,226 @@ window.PlanParser = (() => {
     }
   }
 
+  let ADMIN_ACADEMIC_SUMMARY = null;
+  let ADMIN_ACADEMIC_LOADING = false;
+  let ADMIN_ACADEMIC_ERROR = '';
+  const ADMIN_ACADEMIC_FILTER = { query: '', career: 'all', semester: 'all' };
+
+  function renderAdminAcademicInner() {
+    if (ADMIN_ACADEMIC_LOADING && !ADMIN_ACADEMIC_SUMMARY) {
+      return '<div class="ra-acad-empty"><p>Cargando estudiantes, carreras y semestres...</p></div>';
+    }
+    if (ADMIN_ACADEMIC_ERROR && !ADMIN_ACADEMIC_SUMMARY) {
+      return `<div class="ra-acad-empty"><strong>No se pudo cargar el resumen</strong><p>${esc(ADMIN_ACADEMIC_ERROR)}</p></div>`;
+    }
+    const data = ADMIN_ACADEMIC_SUMMARY;
+    if (!data) {
+      return '<div class="ra-acad-empty"><p>Preparando reporte académico...</p></div>';
+    }
+
+    const roleMap = { estudiante: 'Estudiante', coordinador: 'Coordinador', administrador: 'Administrador' };
+    const tot = data.totales || {};
+    const carreras = Array.isArray(data.carreras) ? data.carreras : [];
+    const semestres = Array.isArray(data.semestres) ? data.semestres : [];
+    const usuarios = Array.isArray(data.usuarios) ? data.usuarios : [];
+    const maxCarUsers = Math.max(1, ...carreras.map(c => Number(c.usuarios) || 0));
+
+    const q = String(ADMIN_ACADEMIC_FILTER.query || '').trim().toLowerCase();
+    const cf = ADMIN_ACADEMIC_FILTER.career || 'all';
+    const sf = ADMIN_ACADEMIC_FILTER.semester || 'all';
+
+    const filtrados = usuarios.filter(u => {
+      const cars = Array.isArray(u.carreras) ? u.carreras : [];
+      if (cf === '__none__') {
+        if (cars.length) return false;
+      } else if (cf !== 'all') {
+        if (!cars.some(c => c.claveCarrera === cf)) return false;
+      }
+      if (sf === '__none__') {
+        if (cars.length) return false;
+      } else if (sf !== 'all') {
+        const targetSem = Number(sf);
+        const matchList = cf !== 'all' && cf !== '__none__' ? cars.filter(c => c.claveCarrera === cf) : cars;
+        if (!matchList.some(c => Number(c.semestre || 0) === targetSem)) return false;
+      }
+      if (q) {
+        const hay = `${u.nombre || ''} ${u.correo || ''} ${u.rol || ''} ${cars.map(c => `${c.nombre} ${c.semestreLabel}`).join(' ')}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    const careerCards = carreras.length
+      ? carreras.map(c => {
+          const active = cf === c.clave;
+          const pct = Math.max(8, Math.round(((Number(c.usuarios) || 0) / maxCarUsers) * 100));
+          const semPills = (c.semestres || []).map(s =>
+            `<span class="ra-acad-sem-mini">${esc(s.label)}: <b>${s.cantidad}</b></span>`
+          ).join('');
+          return `<button type="button" class="ra-acad-career-card ${active ? 'is-active' : ''}" data-action="admin-filter-career" data-career="${esc(c.clave)}" aria-pressed="${active}">
+            <div class="ra-acad-career-top">
+              <strong>${esc(c.nombre)}</strong>
+              <span class="ra-acad-career-count">${c.usuarios} ${c.usuarios === 1 ? 'estudiante' : 'estudiantes'}</span>
+            </div>
+            <div class="ra-acad-career-bar"><i style="width:${pct}%"></i></div>
+            ${semPills ? `<div class="ra-acad-career-sems">${semPills}</div>` : ''}
+          </button>`;
+        }).join('')
+      : '<div class="ra-acad-empty"><p>Aún no hay usuarios con carreras cargadas.</p></div>';
+
+    const semChips = [
+      `<button type="button" class="ra-acad-chip ${sf === 'all' ? 'is-active' : ''}" data-action="admin-filter-semester" data-semester="all">Todos <b>${tot.usuarios || 0}</b></button>`,
+      ...semestres.map(s => {
+        const key = String(s.semestre);
+        const active = sf === key;
+        return `<button type="button" class="ra-acad-chip ${active ? 'is-active' : ''}" data-action="admin-filter-semester" data-semester="${esc(key)}">${esc(s.label)} <b>${s.cantidad}</b></button>`;
+      }),
+      ...(tot.sinCarrera ? [`<button type="button" class="ra-acad-chip ${sf === '__none__' ? 'is-active' : ''}" data-action="admin-filter-semester" data-semester="__none__">Sin carrera <b>${tot.sinCarrera}</b></button>`] : [])
+    ].join('');
+
+    const userRows = filtrados.length
+      ? filtrados.map(u => {
+          const cars = Array.isArray(u.carreras) ? u.carreras : [];
+          const careersHtml = cars.length
+            ? cars.map(c => {
+                const detail = c.semestre > 0
+                  ? `${c.clasesEnSemestre}/${c.totalEnSemestre || c.clasesEnSemestre} en ${c.semestre}° · ${c.aprobadas}/${c.total} totales (${c.pct}%)`
+                  : `${c.aprobadas}/${c.total} aprobadas (${c.pct}%)`;
+                return `<div class="ra-acad-user-career">
+                  <div class="ra-acad-user-career-name">
+                    <span>${esc(c.nombre)}</span>
+                    <small>${esc(detail)}</small>
+                  </div>
+                  <span class="ra-acad-sem-badge ${c.semestre > 0 ? 'has-sem' : 'is-zero'}">${esc(c.semestreLabel)}</span>
+                </div>`;
+              }).join('')
+            : '<div class="ra-acad-no-career">Sin carrera cargada</div>';
+
+          const rolKey = String(u.rol || 'estudiante').toLowerCase();
+          return `<article class="ra-acad-user-row">
+            <div class="ra-acad-user-meta">
+              <div class="ra-acad-user-name">
+                <strong>${esc(u.nombre || u.correo)}</strong>
+                <span class="ra-role-badge is-${esc(rolKey)}">${esc(roleMap[rolKey] || rolKey)}</span>
+              </div>
+              <small>${esc(u.correo || '')}</small>
+            </div>
+            <div class="ra-acad-user-careers">${careersHtml}</div>
+          </article>`;
+        }).join('')
+      : '<div class="ra-acad-empty"><strong>Sin coincidencias</strong><p>Ningún usuario coincide con los filtros seleccionados.</p></div>';
+
+    return `
+      <div class="ra-acad-kpis">
+        <div class="ra-acad-kpi"><b>${tot.usuarios || 0}</b><span>Usuarios registrados</span></div>
+        <div class="ra-acad-kpi"><b>${tot.conCarrera || 0}</b><span>Con carrera activa</span></div>
+        <div class="ra-acad-kpi"><b>${tot.carrerasDistintas || 0}</b><span>Carreras en curso</span></div>
+        <div class="ra-acad-kpi"><b>${tot.sinCarrera || 0}</b><span>Sin carrera</span></div>
+      </div>
+
+      <div class="ra-acad-subblock">
+        <div class="ra-acad-subhead">
+          <h4>Contadores por carrera y desglose de semestres</h4>
+          ${cf !== 'all' ? '<button type="button" class="btn ghost ra-acad-clear-btn" data-action="admin-filter-career" data-career="all">Ver todas las carreras</button>' : ''}
+        </div>
+        <div class="ra-acad-career-grid">${careerCards}</div>
+      </div>
+
+      <div class="ra-acad-subblock">
+        <div class="ra-acad-subhead">
+          <h4>Contadores por semestre</h4>
+          <small class="ra-acad-rule-note">Criterio: último semestre con varias clases completadas (2 o más).</small>
+        </div>
+        <div class="ra-acad-chip-row">${semChips}</div>
+      </div>
+
+      <div class="ra-acad-subblock">
+        <div class="ra-acad-toolbar">
+          <input id="raAdminAcademicSearch" type="search" autocomplete="off" value="${esc(ADMIN_ACADEMIC_FILTER.query)}" placeholder="Buscar estudiante por nombre, correo o carrera...">
+          <select id="raAdminCareerFilter" aria-label="Filtrar por carrera">
+            <option value="all" ${cf === 'all' ? 'selected' : ''}>Todas las carreras</option>
+            ${carreras.map(c => `<option value="${esc(c.clave)}" ${cf === c.clave ? 'selected' : ''}>${esc(c.nombre)} (${c.usuarios})</option>`).join('')}
+            <option value="__none__" ${cf === '__none__' ? 'selected' : ''}>Sin carrera (${tot.sinCarrera || 0})</option>
+          </select>
+          <select id="raAdminSemesterFilter" aria-label="Filtrar por semestre">
+            <option value="all" ${sf === 'all' ? 'selected' : ''}>Todos los semestres</option>
+            ${semestres.map(s => `<option value="${esc(String(s.semestre))}" ${sf === String(s.semestre) ? 'selected' : ''}>${esc(s.label)} (${s.cantidad})</option>`).join('')}
+            <option value="__none__" ${sf === '__none__' ? 'selected' : ''}>Sin carrera (${tot.sinCarrera || 0})</option>
+          </select>
+        </div>
+        <div class="ra-acad-list-meta">Mostrando <b>${filtrados.length}</b> de ${usuarios.length} usuarios</div>
+        <div class="ra-acad-user-list">${userRows}</div>
+      </div>
+    `;
+  }
+
+  function paintAdminAcademicMount() {
+    const mount = document.getElementById('raAdminAcademicBody');
+    if (!mount) return;
+    const focused = document.activeElement?.id === 'raAdminAcademicSearch';
+    const selStart = focused ? document.activeElement.selectionStart : 0;
+    mount.innerHTML = renderAdminAcademicInner();
+    if (focused) {
+      const inp = document.getElementById('raAdminAcademicSearch');
+      if (inp) { inp.focus(); inp.setSelectionRange(selStart, selStart); }
+    }
+  }
+
+  async function loadAdminAcademicSummary(force = false) {
+    if (!isAdminUser()) return;
+    if (ADMIN_ACADEMIC_LOADING) return;
+    if (ADMIN_ACADEMIC_SUMMARY && !force) {
+      paintAdminAcademicMount();
+      return;
+    }
+    ADMIN_ACADEMIC_LOADING = true;
+    ADMIN_ACADEMIC_ERROR = '';
+    paintAdminAcademicMount();
+    try {
+      const resp = await fetch(globalApiBase() + '/api/admin/resumen-academico', {
+        credentials: 'include',
+        cache: 'no-store'
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok || !data.ok) throw new Error(data.error || 'No se pudo cargar el resumen académico.');
+      ADMIN_ACADEMIC_SUMMARY = data;
+    } catch (err) {
+      ADMIN_ACADEMIC_ERROR = err?.message || 'Error al consultar el resumen académico.';
+      if (force) toast(ADMIN_ACADEMIC_ERROR, 'err');
+    } finally {
+      ADMIN_ACADEMIC_LOADING = false;
+      paintAdminAcademicMount();
+    }
+  }
+
+  function setAdminAcademicFilter(kind, value) {
+    if (kind === 'career') {
+      ADMIN_ACADEMIC_FILTER.career = ADMIN_ACADEMIC_FILTER.career === value && value !== 'all' ? 'all' : value;
+    } else if (kind === 'semester') {
+      ADMIN_ACADEMIC_FILTER.semester = ADMIN_ACADEMIC_FILTER.semester === value && value !== 'all' ? 'all' : value;
+    }
+    paintAdminAcademicMount();
+  }
+
+  if (!window.__raAdminAcademicBound) {
+    window.__raAdminAcademicBound = true;
+    document.addEventListener('input', e => {
+      if (e.target.id === 'raAdminAcademicSearch') {
+        ADMIN_ACADEMIC_FILTER.query = e.target.value || '';
+        paintAdminAcademicMount();
+      }
+    });
+    document.addEventListener('change', e => {
+      if (e.target.id === 'raAdminCareerFilter') {
+        ADMIN_ACADEMIC_FILTER.career = e.target.value || 'all';
+        paintAdminAcademicMount();
+      } else if (e.target.id === 'raAdminSemesterFilter') {
+        ADMIN_ACADEMIC_FILTER.semester = e.target.value || 'all';
+        paintAdminAcademicMount();
+      }
+    });
+  }
+
   function renderAdminView() {
     if (!isAdminUser()) {
       return '<div class="empty"><h3>Acceso restringido</h3><p>Este apartado es exclusivo para administradores.</p></div>';
@@ -3338,6 +3558,17 @@ window.PlanParser = (() => {
             <button type="button" class="btn ghost" data-action="global-plan-open">${ic('upload')} Subir plan global</button>
           </article>
         </div>
+      </section>
+
+      <section class="ra-admin-card" id="raAdminAcademicSection" aria-label="Usuarios, carreras y semestres">
+        <div class="ra-admin-card-head">
+          <div>
+            <h3>Estudiantes, carreras y semestres</h3>
+            <p>Consulta la carrera y el semestre actual de cada usuario junto con los contadores por carrera y por semestre.</p>
+          </div>
+          <button type="button" class="btn ghost" data-action="admin-academic-refresh">Actualizar datos</button>
+        </div>
+        <div id="raAdminAcademicBody">${renderAdminAcademicInner()}</div>
       </section>
     </div>`;
   }
@@ -6170,6 +6401,7 @@ window.PlanParser = (() => {
     }
     if (state.view === 'mapa' || (state.view === 'plan' && ui.planTab === 'mapa')) requestAnimationFrame(drawRequirementMap);
     if (state.view === 'shared') filterSharedCourses();
+    if (state.view === 'admin' && isAdminUser()) loadAdminAcademicSummary(false);
     window.RutaStudentProfile?.render(cur()?.name);
     if (focusedId) { const s = $('#' + focusedId); if (s) { s.focus(); s.setSelectionRange(pos, pos); } }
   }
@@ -6255,6 +6487,9 @@ window.PlanParser = (() => {
       case 'open-notifications': openNotificationsModal(); break;
       case 'open-roles-admin': openRolesAdminModal(); break;
       case 'set-global-theme': setGlobalTheme(t.dataset.theme); break;
+      case 'admin-academic-refresh': loadAdminAcademicSummary(true); break;
+      case 'admin-filter-career': setAdminAcademicFilter('career', t.dataset.career || 'all'); break;
+      case 'admin-filter-semester': setAdminAcademicFilter('semester', t.dataset.semester || 'all'); break;
       case 'role-save': saveUserRoleFromRow(t.dataset.userId); break;
       case 'notif-resolve': markNotificationState(t.dataset.id, 'resuelta'); break;
       case 'global-plan-approve': reviewGlobalPlan(t.dataset.planId, 'aprobar', t.dataset.notifId || ''); break;
