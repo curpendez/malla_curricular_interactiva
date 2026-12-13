@@ -4289,7 +4289,7 @@ code, pre, output, .course-code, .materia-codigo, [data-ra-value] {
 }
 .ra-theme-option.is-theme-navidena .ra-theme-preview {
   background: linear-gradient(135deg, rgba(20, 83, 45, .92), rgba(153, 27, 27, .9));
-  color: #fef3c7;
+  color: #ffffff;
 }
 .ra-theme-preview-bar {
   display: flex;
@@ -4378,9 +4378,8 @@ code, pre, output, .course-code, .materia-codigo, [data-ra-value] {
   .ra-snowflake { animation: none; opacity: .25; top: 12px; }
 }
 
-
 /* RA_ELEGANT_DESIGN_SYSTEM */
-/* 1. Tokens maestros: Usual (Claro y Oscuro) */
+/* 1. Tokens maestros: Usual (Claro y Oscuro — neutros puros, sin tintes cálidos) */
 html.ruta-app body#raAppTheme.ra-theme-v2 {
   --ra-font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
   --ra-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
@@ -4409,13 +4408,14 @@ html.ruta-app body#raAppTheme.ra-theme-v2 {
   --route-elevation: 0 1px 2px rgba(15, 23, 42, 0.04), 0 10px 28px -12px rgba(15, 23, 42, 0.09);
   --route-lift: 0 4px 12px rgba(15, 23, 42, 0.06), 0 18px 36px -14px rgba(15, 23, 42, 0.14);
   --route-shadow: var(--route-elevation);
-  --ra-glass: rgba(255, 255, 255, 0.78);
-  --ra-card-rim: inset 0 1px 0 rgba(255, 255, 255, 0.85);
-  --ra-ambient-glow: radial-gradient(720px circle at 100% -10%, color-mix(in srgb, var(--ra-accent-raw) 13%, transparent), transparent 62%);
+  --ra-glass: rgba(255, 255, 255, 0.82);
+  --ra-card-rim: inset 0 1px 0 rgba(255, 255, 255, 0.88);
+  --ra-ambient-glow: radial-gradient(720px circle at 100% -10%, color-mix(in srgb, var(--ra-accent-raw) 12%, transparent), transparent 62%);
 
   font-family: var(--ra-font-sans) !important;
   background-color: var(--ra-page) !important;
   color: var(--ra-text) !important;
+  filter: none !important;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
@@ -4447,71 +4447,71 @@ html.ruta-app body#raAppTheme.ra-theme-v2[data-ra-mode="dark"] {
   --route-elevation: 0 1px 1px rgba(0, 0, 0, 0.32), 0 12px 30px -12px rgba(0, 0, 0, 0.55);
   --route-lift: 0 6px 16px rgba(0, 0, 0, 0.42), 0 22px 42px -14px rgba(0, 0, 0, 0.68);
   --route-shadow: var(--route-elevation);
-  --ra-glass: rgba(14, 20, 29, 0.76);
+  --ra-glass: rgba(14, 20, 29, 0.8);
   --ra-card-rim: inset 0 1px 0 rgba(255, 255, 255, 0.05);
-  --ra-ambient-glow: radial-gradient(760px circle at 96% -8%, color-mix(in srgb, var(--ra-accent-raw) 16%, transparent), transparent 64%);
+  --ra-ambient-glow: radial-gradient(760px circle at 96% -8%, color-mix(in srgb, var(--ra-accent-raw) 15%, transparent), transparent 64%);
 }
 
-/* 2. Temática Global: Navideña (Editorial Invierno — Claro y Oscuro) */
+/* 2. Temática Global: Navideña (Blanco nieve, verde pino y rojo carmesí — CERO amarillo) */
 html.ruta-app[data-global-theme="navidena"] body#raAppTheme.ra-theme-v2 {
-  --ra-page: #f8f6f2;
-  --ra-sidebar: #102b1f;
+  --ra-page: #f5f7f9;
+  --ra-sidebar: #0e2a1f;
   --ra-card: #ffffff;
-  --ra-soft: #f4efe6;
-  --ra-home: #fbf9f4;
+  --ra-soft: #eef3f2;
+  --ra-home: #f8fbfa;
   --ra-home-card: #ffffff;
-  --ra-progress: #f7f3eb;
-  --ra-border: rgba(138, 107, 46, 0.18);
-  --ra-track: rgba(20, 62, 43, 0.11);
-  --ra-text: #18231d;
-  --route-muted: #5d6a62;
-  --route-control: #f7f4ee;
-  --route-raised: #f4efe7;
-  --route-selected: rgba(159, 29, 44, 0.1);
-  --ra-side-active: rgba(212, 168, 79, 0.18);
-  --ra-accent-raw: #9f1d2c;
-  --ra-accent: #9f1d2c;
-  --route-highlight: #9f1d2c;
-  --route-solid: #8f1927;
-  --route-ring: #b88933;
-  --route-hero-border: rgba(184, 137, 51, 0.34);
-  --route-elevation: 0 1px 2px rgba(24, 35, 29, 0.05), 0 12px 30px -14px rgba(24, 35, 29, 0.12);
-  --route-lift: 0 6px 14px rgba(24, 35, 29, 0.08), 0 20px 38px -14px rgba(24, 35, 29, 0.18);
-  --ra-glass: rgba(250, 248, 244, 0.84);
-  --ra-card-rim: inset 0 1px 0 rgba(255, 255, 255, 0.9);
-  --ra-ambient-glow: radial-gradient(760px circle at 100% -10%, rgba(184, 137, 51, 0.18), transparent 58%),
-                     radial-gradient(640px circle at 0% 100%, rgba(20, 83, 45, 0.12), transparent 60%);
+  --ra-progress: #f2f7f5;
+  --ra-border: rgba(15, 35, 28, 0.1);
+  --ra-track: rgba(15, 45, 34, 0.09);
+  --ra-text: #0f1c18;
+  --route-muted: #52655f;
+  --route-control: #f4f7f7;
+  --route-raised: #eff4f3;
+  --route-selected: rgba(185, 28, 44, 0.09);
+  --ra-side-active: rgba(21, 115, 71, 0.12);
+  --ra-accent-raw: #b91c2c;
+  --ra-accent: #b91c2c;
+  --route-highlight: #b91c2c;
+  --route-solid: #9f1826;
+  --route-ring: #157347;
+  --route-hero-border: rgba(21, 115, 71, 0.22);
+  --route-elevation: 0 1px 2px rgba(15, 28, 24, 0.045), 0 12px 28px -14px rgba(15, 28, 24, 0.11);
+  --route-lift: 0 6px 14px rgba(15, 28, 24, 0.075), 0 20px 36px -14px rgba(15, 28, 24, 0.16);
+  --ra-glass: rgba(255, 255, 255, 0.86);
+  --ra-card-rim: inset 0 1px 0 rgba(255, 255, 255, 0.92);
+  --ra-ambient-glow: radial-gradient(720px circle at 100% -10%, rgba(185, 28, 44, 0.08), transparent 58%),
+                     radial-gradient(640px circle at 0% 100%, rgba(21, 115, 71, 0.09), transparent 60%);
 }
 
 html.ruta-app[data-global-theme="navidena"][data-ra-mode="dark"] body#raAppTheme.ra-theme-v2,
 html.ruta-app[data-global-theme="navidena"] body#raAppTheme.ra-theme-v2[data-ra-mode="dark"] {
-  --ra-page: #09110e;
-  --ra-sidebar: #0c1914;
-  --ra-card: #11201a;
-  --ra-soft: #162922;
-  --ra-home: #0f1d17;
-  --ra-home-card: #13241d;
-  --ra-progress: #101f19;
-  --ra-border: rgba(218, 178, 98, 0.17);
-  --ra-track: rgba(218, 178, 98, 0.14);
-  --ra-text: #f4efe6;
-  --route-muted: #a6b4aa;
-  --route-control: #162821;
-  --route-raised: #14251e;
-  --route-selected: rgba(218, 178, 98, 0.16);
-  --ra-side-active: rgba(218, 178, 98, 0.18);
-  --ra-accent-raw: #d6a954;
-  --ra-accent: #e0b764;
-  --route-highlight: #e5c174;
-  --route-solid: #9e1f2e;
-  --route-ring: #e0b764;
-  --route-hero-border: rgba(218, 178, 98, 0.34);
-  --route-elevation: 0 1px 1px rgba(0, 0, 0, 0.38), 0 14px 34px -12px rgba(0, 0, 0, 0.62);
-  --route-lift: 0 8px 18px rgba(0, 0, 0, 0.48), 0 24px 44px -14px rgba(0, 0, 0, 0.72);
-  --ra-glass: rgba(12, 25, 20, 0.8);
-  --ra-card-rim: inset 0 1px 0 rgba(245, 222, 168, 0.08);
-  --ra-ambient-glow: radial-gradient(760px circle at 95% -8%, rgba(218, 178, 98, 0.17), transparent 60%),
-                     radial-gradient(620px circle at 4% 100%, rgba(158, 31, 46, 0.16), transparent 62%);
+  --ra-page: #0a1110;
+  --ra-sidebar: #0c1714;
+  --ra-card: #111e1b;
+  --ra-soft: #162622;
+  --ra-home: #0f1b18;
+  --ra-home-card: #13221e;
+  --ra-progress: #101d1a;
+  --ra-border: rgba(226, 240, 235, 0.1);
+  --ra-track: rgba(226, 240, 235, 0.11);
+  --ra-text: #f1f5f4;
+  --route-muted: #96aba4;
+  --route-control: #162622;
+  --route-raised: #14231f;
+  --route-selected: rgba(214, 48, 68, 0.16);
+  --ra-side-active: rgba(34, 160, 107, 0.18);
+  --ra-accent-raw: #df4457;
+  --ra-accent: #f06272;
+  --route-highlight: #52d1a0;
+  --route-solid: #b91c2c;
+  --route-ring: #34c38f;
+  --route-hero-border: rgba(82, 209, 160, 0.24);
+  --route-elevation: 0 1px 1px rgba(0, 0, 0, 0.36), 0 14px 32px -12px rgba(0, 0, 0, 0.6);
+  --route-lift: 0 8px 18px rgba(0, 0, 0, 0.46), 0 24px 42px -14px rgba(0, 0, 0, 0.7);
+  --ra-glass: rgba(12, 23, 20, 0.82);
+  --ra-card-rim: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --ra-ambient-glow: radial-gradient(760px circle at 95% -8%, rgba(52, 195, 143, 0.11), transparent 60%),
+                     radial-gradient(620px circle at 4% 100%, rgba(185, 28, 44, 0.13), transparent 62%);
 }
 
 /* 3. Detalles finos compartidos por TODAS las temáticas */
@@ -4520,11 +4520,10 @@ html.ruta-app body#raAppTheme.ra-theme-v2 :is(code, kbd, .code, .uam-catalog-cod
   font-variant-numeric: tabular-nums;
 }
 
-/* Topbar translúcida con profundidad sutil */
 html.ruta-app body#raAppTheme.ra-theme-v2 .topbar {
   background: var(--ra-glass) !important;
-  -webkit-backdrop-filter: blur(16px) saturate(165%);
-  backdrop-filter: blur(16px) saturate(165%);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
   border-bottom: 1px solid var(--ra-border) !important;
   box-shadow: 0 1px 0 rgba(255, 255, 255, 0.04) !important;
 }
@@ -4536,8 +4535,6 @@ html.ruta-app body#raAppTheme.ra-theme-v2 #viewTitle {
 html.ruta-app body#raAppTheme.ra-theme-v2 .topbar p {
   color: var(--route-muted) !important;
 }
-
-/* Controles de la barra superior perfectamente alineados */
 html.ruta-app body#raAppTheme.ra-theme-v2 .topbar-actions {
   display: flex;
   align-items: center;
@@ -4560,7 +4557,6 @@ html.ruta-app body#raAppTheme.ra-theme-v2 :is(.global-search-btn, .route-theme-t
   box-shadow: var(--route-elevation) !important;
 }
 
-/* Sidebar refinado */
 html.ruta-app body#raAppTheme.ra-theme-v2 .sidebar {
   background: var(--ra-sidebar) !important;
   border-right: 1px solid var(--ra-border) !important;
@@ -4603,7 +4599,6 @@ html.ruta-app body#raAppTheme.ra-theme-v2 :is(.sidebar-profile, .side-card) {
   box-shadow: var(--route-elevation), var(--ra-card-rim) !important;
 }
 
-/* Botones táctiles y jerarquía clara */
 html.ruta-app body#raAppTheme.ra-theme-v2 .btn {
   border-radius: 12px !important;
   font-weight: 650 !important;
@@ -4639,7 +4634,6 @@ html.ruta-app body#raAppTheme.ra-theme-v2 .btn.ghost:hover {
   transform: translateY(-1px) !important;
 }
 
-/* Superficies principales y Heroes con resplandor ambiental */
 html.ruta-app body#raAppTheme.ra-theme-v2 :is(.ra-home-hero, .curriculum-hero, .ra-progress-overview, .ra-cycle-intro, .schedule-intro, .grad-hero, .ra-admin-hero) {
   position: relative;
   overflow: hidden;
@@ -4671,7 +4665,6 @@ html.ruta-app body#raAppTheme.ra-theme-v2 :is(.uam-catalog-card, .home-quick-act
   box-shadow: var(--route-lift), var(--ra-card-rim) !important;
 }
 
-/* Malla Curricular: columnas y tarjetas de asignaturas de nivel estudio */
 html.ruta-app body#raAppTheme.ra-theme-v2 .curriculum-sem {
   overflow: hidden;
   border-radius: 18px !important;
@@ -4696,7 +4689,6 @@ html.ruta-app body#raAppTheme.ra-theme-v2 .curriculum-course .c-name {
   letter-spacing: -0.016em !important;
 }
 
-/* Modales, formularios y notificaciones flotantes */
 html.ruta-app body#raAppTheme.ra-theme-v2 .modal {
   background: rgba(8, 13, 22, 0.56) !important;
   -webkit-backdrop-filter: blur(8px);
@@ -4731,7 +4723,6 @@ html.ruta-app body#raAppTheme.ra-theme-v2 .toast .ic {
   color: var(--route-highlight) !important;
 }
 
-/* Barras de progreso con acabado sedoso */
 html.ruta-app body#raAppTheme.ra-theme-v2 :is(.bar, .semester-track, .honors-meter) {
   border-radius: 999px !important;
   background: var(--ra-track) !important;
@@ -4742,7 +4733,6 @@ html.ruta-app body#raAppTheme.ra-theme-v2 :is(.bar > i, .semester-track > i, .ho
   background: linear-gradient(90deg, var(--route-ring), color-mix(in srgb, var(--route-ring) 70%, var(--route-highlight))) !important;
 }
 
-/* Scrollbars discretas */
 html.ruta-app body#raAppTheme.ra-theme-v2 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
@@ -4758,7 +4748,7 @@ html.ruta-app body#raAppTheme.ra-theme-v2 ::-webkit-scrollbar-thumb:hover {
   background: color-mix(in srgb, var(--route-muted) 52%, transparent);
 }
 
-/* 4. Detalles específicos refinados para Temática Navideña (sin exceso visual) */
+/* 4. Detalles específicos para Temática Navideña (limpios, fríos y sin tonos amarillos) */
 html.ruta-app[data-global-theme="navidena"] body#raAppTheme.ra-theme-v2::before {
   content: "";
   position: fixed;
@@ -4768,52 +4758,52 @@ html.ruta-app[data-global-theme="navidena"] body#raAppTheme.ra-theme-v2::before 
   height: 3px;
   z-index: 9999;
   pointer-events: none;
-  background: linear-gradient(90deg, #14532d 0%, #d4a84f 34%, #9f1d2c 66%, #d4a84f 100%);
+  background: linear-gradient(90deg, #157347 0%, #e2e8f0 50%, #b91c2c 100%);
   opacity: 0.92;
 }
 html.ruta-app[data-global-theme="navidena"] body#raAppTheme.ra-theme-v2 .sidebar {
-  background: linear-gradient(180deg, #102d20 0%, #0b2017 58%, #0a1713 100%) !important;
-  border-right: 1px solid rgba(218, 178, 98, 0.22) !important;
-  color: #f4efe6 !important;
+  background: linear-gradient(180deg, #0f2c20 0%, #0b2017 58%, #091713 100%) !important;
+  border-right: 1px solid rgba(255, 255, 255, 0.12) !important;
+  color: #f1f5f4 !important;
 }
 html.ruta-app[data-global-theme="navidena"] body#raAppTheme.ra-theme-v2 .sidebar .nav-label {
-  color: #d8b56b !important;
-  border-top-color: rgba(218, 178, 98, 0.16) !important;
+  color: #93c5b4 !important;
+  border-top-color: rgba(255, 255, 255, 0.1) !important;
 }
 html.ruta-app[data-global-theme="navidena"] body#raAppTheme.ra-theme-v2 .sidebar .nav button {
-  color: #ece6db !important;
+  color: #e6efec !important;
 }
 html.ruta-app[data-global-theme="navidena"] body#raAppTheme.ra-theme-v2 .sidebar .nav button:hover:not(.on) {
-  background: rgba(218, 178, 98, 0.12) !important;
+  background: rgba(255, 255, 255, 0.08) !important;
 }
 html.ruta-app[data-global-theme="navidena"] body#raAppTheme.ra-theme-v2 .sidebar .nav button[aria-current="page"],
 html.ruta-app[data-global-theme="navidena"] body#raAppTheme.ra-theme-v2 .sidebar .nav button.on {
-  background: linear-gradient(90deg, rgba(159, 29, 44, 0.88), rgba(127, 20, 33, 0.82)) !important;
-  border-color: rgba(229, 193, 116, 0.42) !important;
-  color: #fffaf0 !important;
-  box-shadow: 0 6px 18px -6px rgba(159, 29, 44, 0.55) !important;
+  background: linear-gradient(90deg, rgba(185, 28, 44, 0.92), rgba(145, 20, 34, 0.88)) !important;
+  border-color: rgba(255, 255, 255, 0.24) !important;
+  color: #ffffff !important;
+  box-shadow: 0 6px 18px -6px rgba(185, 28, 44, 0.5) !important;
 }
 html.ruta-app[data-global-theme="navidena"] body#raAppTheme.ra-theme-v2 .sidebar .nav button.on::before {
-  background: #e5c174 !important;
+  background: #ffffff !important;
 }
 html.ruta-app[data-global-theme="navidena"] body#raAppTheme.ra-theme-v2 .sidebar :is(.sidebar-profile, .side-card) {
   background: rgba(255, 255, 255, 0.05) !important;
-  border-color: rgba(218, 178, 98, 0.22) !important;
-  color: #f4efe6 !important;
+  border-color: rgba(255, 255, 255, 0.13) !important;
+  color: #f1f5f4 !important;
 }
 html.ruta-app[data-global-theme="navidena"] body#raAppTheme.ra-theme-v2 .sidebar :is(.sidebar-profile small, .side-card small, .side-card-title, .route-wordmark span) {
-  color: rgba(244, 239, 230, 0.76) !important;
+  color: rgba(235, 244, 240, 0.74) !important;
 }
 html.ruta-app[data-global-theme="navidena"] body#raAppTheme.ra-theme-v2 .sidebar :is(.route-wordmark strong, .student-sidebar-copy b, .side-prog-top b) {
-  color: #fffaf0 !important;
+  color: #ffffff !important;
 }
 html.ruta-app[data-global-theme="navidena"] body#raAppTheme.ra-theme-v2 :is(.bar > i, .semester-track > i, .honors-meter > i) {
-  background: linear-gradient(90deg, #1b6b43 0%, #d4a84f 55%, #b42336 100%) !important;
+  background: linear-gradient(90deg, #157347 0%, #34c38f 52%, #dc2626 100%) !important;
 }
 html.ruta-app[data-global-theme="navidena"] .ra-snowflake {
-  color: rgba(236, 224, 196, 0.62);
-  text-shadow: 0 0 8px rgba(218, 178, 98, 0.35);
-  opacity: 0.42;
+  color: rgba(255, 255, 255, 0.8);
+  text-shadow: 0 0 8px rgba(203, 213, 225, 0.45);
+  opacity: 0.48;
 }
 
 /* 5. Garantía final: preferencia personal de "Sin animaciones" siempre prevalece */

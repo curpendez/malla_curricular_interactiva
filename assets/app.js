@@ -3185,8 +3185,8 @@ window.PlanParser = (() => {
       id: 'navidena',
       name: 'Navideña',
       tag: 'Edición festiva',
-      desc: 'Paleta verde pino, rojo carmesí y acentos dorados con nieve sutil animada para toda la comunidad.',
-      swatches: ['#14532d', '#b91c1c', '#f59e0b']
+      desc: 'Paleta verde pino, rojo carmesí y blanco nieve con copos sutiles animados para toda la comunidad.',
+      swatches: ['#14532d', '#b91c2c', '#e2e8f0']
     }
   ]);
 
