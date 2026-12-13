@@ -734,3 +734,276 @@ def actualizar_rol_usuario(target_id, nuevo_rol, actor):
     lista_actualizada = listar_usuarios_roles()
     usuario_actualizado = next((u for u in lista_actualizada if u['id'] == target_id), {**objetivo, 'rol': rol_norm})
     return {'ok': True, 'usuario': usuario_actualizado, 'usuarios': lista_actualizada}
+
+
+
+def _norm_texto_simple(texto):
+    import unicodedata
+    norm = unicodedata.normalize('NFD', str(texto or ''))
+    limpio = ''.join(c for c in norm if unicodedata.category(c) != 'Mn')
+    return re.sub(r'\s+', ' ', limpio).strip().lower()
+
+
+def _norm_clave_materia(codigo):
+    return re.sub(r'[^A-Z0-9]', '', _norm_texto_simple(codigo).upper())
+
+
+def _determinar_semestre_carrera(courses, taken_keys):
+    """Determina el semestre como el último semestre que tenga varias clases completadas (>= 2)."""
+    totales_sem = {}
+    aprobadas_sem = {}
+    aprobadas_total = 0
+
+    for c in (courses or []):
+        if not isinstance(c, dict):
+            continue
+        try:
+            sem = int(float(c.get('semester') or c.get('semestre') or 1))
+        except (TypeError, ValueError):
+            sem = 1
+        sem = max(1, min(16, sem))
+        totales_sem[sem] = totales_sem.get(sem, 0) + 1
+
+        k1 = _norm_clave_materia(c.get('key'))
+        k2 = _norm_clave_materia(c.get('code') or c.get('codigo_clase'))
+        aprobada = bool(
+            (k1 and k1 in taken_keys)
+            or (k2 and k2 in taken_keys)
+            or c.get('taken') is True
+            or str(c.get('estado') or '').strip().lower() == 'aprobada'
+        )
+        if aprobada:
+            aprobadas_total += 1
+            aprobadas_sem[sem] = aprobadas_sem.get(sem, 0) + 1
+
+    total_clases = sum(totales_sem.values())
+    semestres_multiples = [
+        sem for sem, cnt in aprobadas_sem.items()
+        if cnt >= 2 or (totales_sem.get(sem, 0) == 1 and cnt >= 1)
+    ]
+
+    if semestres_multiples:
+        sem_actual = max(semestres_multiples)
+        return {
+            'semestre': sem_actual,
+            'semestreLabel': f'{sem_actual}° semestre',
+            'clasesEnSemestre': aprobadas_sem.get(sem_actual, 0),
+            'totalEnSemestre': totales_sem.get(sem_actual, 0),
+            'aprobadas': aprobadas_total,
+            'total': total_clases,
+            'pct': round((aprobadas_total / total_clases) * 100) if total_clases else 0,
+        }
+
+    return {
+        'semestre': 0,
+        'semestreLabel': 'Sin avance' if aprobadas_total == 0 else 'Inicial (<2/sem.)',
+        'clasesEnSemestre': aprobadas_total,
+        'totalEnSemestre': totales_sem.get(1, 0),
+        'aprobadas': aprobadas_total,
+        'total': total_clases,
+        'pct': round((aprobadas_total / total_clases) * 100) if total_clases else 0,
+    }
+
+
+def _extraer_carreras_desde_estado(estado):
+    if not isinstance(estado, dict):
+        return []
+    raw_careers = estado.get('careers')
+    if not isinstance(raw_careers, list):
+        return []
+
+    raw_taken = estado.get('taken')
+    taken_keys = set()
+    if isinstance(raw_taken, dict):
+        for k, v in raw_taken.items():
+            if v:
+                nk = _norm_clave_materia(k)
+                if nk:
+                    taken_keys.add(nk)
+    elif isinstance(raw_taken, list):
+        for k in raw_taken:
+            nk = _norm_clave_materia(k)
+            if nk:
+                taken_keys.add(nk)
+
+    carreras = []
+    for idx, c in enumerate(raw_careers):
+        if not isinstance(c, dict):
+            continue
+        nombre = re.sub(r'\s+', ' ', str(c.get('name') or c.get('title') or '').strip())
+        if not nombre:
+            continue
+        courses = c.get('courses') if isinstance(c.get('courses'), list) else []
+        info = _determinar_semestre_carrera(courses, taken_keys)
+        carreras.append({
+            'slot': idx + 1,
+            'nombre': nombre,
+            'claveCarrera': _norm_texto_simple(nombre),
+            'planCode': str(c.get('planCode') or c.get('plan_code') or ''),
+            **info,
+        })
+    return carreras
+
+
+def _extraer_carreras_desde_tablas(uid, carreras_por_uid, clases_por_uid):
+    filas_car = carreras_por_uid.get(uid) or []
+    if not filas_car:
+        return []
+    clases_u = clases_por_uid.get(uid) or []
+    carreras = []
+    for fc in sorted(filas_car, key=lambda r: int(r.get('slot') or 0)):
+        slot = int(fc.get('slot') or 0)
+        nombre = re.sub(r'\s+', ' ', str(fc.get('nombre') or '').strip())
+        if not nombre:
+            continue
+        clases_slot = [cl for cl in clases_u if int(cl.get('carrera_slot') or 0) == slot]
+        info = _determinar_semestre_carrera(clases_slot, set())
+        if not info['total'] and fc.get('total_materias'):
+            total = int(fc.get('total_materias') or 0)
+            aprob = int(fc.get('aprobadas') or 0)
+            info['total'] = total
+            info['aprobadas'] = aprob
+            info['pct'] = round((aprob / total) * 100) if total else 0
+        carreras.append({
+            'slot': slot + 1 if slot == 0 else slot,
+            'nombre': nombre,
+            'claveCarrera': _norm_texto_simple(nombre),
+            'planCode': str(fc.get('plan_id') or ''),
+            **info,
+        })
+    return carreras
+
+
+def obtener_resumen_academico_admin():
+    """Devuelve todos los usuarios con sus carreras, semestre determinado y contadores globales."""
+    usuarios_base = listar_usuarios_roles()
+    estados_por_uid = {}
+    carreras_tabla_por_uid = {}
+    clases_tabla_por_uid = {}
+
+    if supabase_activo():
+        try:
+            filas_est = sb_select('estados_academicos', select='usuario_id,estado', limit='1000')
+            for row in (filas_est or []):
+                if isinstance(row, dict) and row.get('usuario_id'):
+                    estados_por_uid[str(row['usuario_id'])] = row.get('estado')
+        except Exception:
+            pass
+        try:
+            filas_car = sb_select('carreras_usuario', select='usuario_id,slot,nombre,plan_id,total_materias,aprobadas', limit='2000')
+            for row in (filas_car or []):
+                if isinstance(row, dict) and row.get('usuario_id'):
+                    carreras_tabla_por_uid.setdefault(str(row['usuario_id']), []).append(row)
+            filas_cl = sb_select('clases_usuario', select='usuario_id,carrera_slot,codigo_clase,semestre,estado', limit='10000')
+            for row in (filas_cl or []):
+                if isinstance(row, dict) and row.get('usuario_id'):
+                    clases_tabla_por_uid.setdefault(str(row['usuario_id']), []).append(row)
+        except Exception:
+            pass
+    else:
+        for u in usuarios_base:
+            try:
+                estados_por_uid[u['id']] = leer_estado(u['id'])
+            except Exception:
+                estados_por_uid[u['id']] = {}
+
+    usuarios_detalle = []
+    conteo_carreras = {}
+    conteo_semestres = {}
+    con_carrera = 0
+    sin_carrera = 0
+
+    for u in usuarios_base:
+        uid = u['id']
+        carreras = _extraer_carreras_desde_estado(estados_por_uid.get(uid))
+        if not carreras:
+            carreras = _extraer_carreras_desde_tablas(uid, carreras_tabla_por_uid, clases_tabla_por_uid)
+
+        if carreras:
+            con_carrera += 1
+        else:
+            sin_carrera += 1
+
+        vistas_usuario = set()
+        for c in carreras:
+            clave = c['claveCarrera']
+            if clave not in conteo_carreras:
+                conteo_carreras[clave] = {
+                    'clave': clave,
+                    'nombre': c['nombre'],
+                    'usuarios': 0,
+                    'semestres': {},
+                }
+            # Preferir versión con mayúsculas/minúsculas mixtas si la actual está toda en mayúsculas
+            if conteo_carreras[clave]['nombre'].isupper() and not c['nombre'].isupper():
+                conteo_carreras[clave]['nombre'] = c['nombre']
+
+            if clave not in vistas_usuario:
+                vistas_usuario.add(clave)
+                conteo_carreras[clave]['usuarios'] += 1
+
+            sem_num = int(c['semestre'] or 0)
+            sem_key = str(sem_num)
+            conteo_carreras[clave]['semestres'][sem_key] = conteo_carreras[clave]['semestres'].get(sem_key, 0) + 1
+            conteo_semestres[sem_key] = conteo_semestres.get(sem_key, 0) + 1
+
+        semestres_u = [int(c['semestre'] or 0) for c in carreras]
+        semestre_principal = max(semestres_u) if semestres_u else -1
+
+        usuarios_detalle.append({
+            'id': uid,
+            'nombre': u['nombre'],
+            'correo': u['correo'],
+            'rol': u['rol'],
+            'carreras': carreras,
+            'semestrePrincipal': semestre_principal,
+        })
+
+    # Ordenar usuarios: primero quienes tienen carrera (mayor semestre primero), luego nombre
+    usuarios_detalle.sort(key=lambda x: (0 if x['carreras'] else 1, -x['semestrePrincipal'], x['nombre'].lower()))
+
+    resumen_carreras = []
+    for item in conteo_carreras.values():
+        sems_ordenados = sorted(
+            (
+                {
+                    'semestre': int(k),
+                    'label': f'{k}° sem.' if int(k) > 0 else 'Sin avance / <2',
+                    'cantidad': v,
+                }
+                for k, v in item['semestres'].items()
+            ),
+            key=lambda s: (1 if s['semestre'] == 0 else 0, s['semestre'])
+        )
+        resumen_carreras.append({
+            'clave': item['clave'],
+            'nombre': item['nombre'],
+            'usuarios': item['usuarios'],
+            'semestres': sems_ordenados,
+        })
+    resumen_carreras.sort(key=lambda x: (-x['usuarios'], x['nombre'].lower()))
+
+    resumen_semestres = sorted(
+        (
+            {
+                'semestre': int(k),
+                'label': f'{k}° semestre' if int(k) > 0 else 'Sin avance / <2 clases',
+                'cantidad': v,
+            }
+            for k, v in conteo_semestres.items()
+        ),
+        key=lambda s: (1 if s['semestre'] == 0 else 0, s['semestre'])
+    )
+
+    return {
+        'ok': True,
+        'totales': {
+            'usuarios': len(usuarios_detalle),
+            'conCarrera': con_carrera,
+            'sinCarrera': sin_carrera,
+            'carrerasDistintas': len(resumen_carreras),
+        },
+        'carreras': resumen_carreras,
+        'semestres': resumen_semestres,
+        'usuarios': usuarios_detalle,
+    }

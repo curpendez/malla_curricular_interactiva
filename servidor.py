@@ -14,7 +14,7 @@ from chatbot_academico import consultar_chatbot, aplicar_accion_academica, gener
 from autenticacion import (preparar_archivos, registrar, autenticar, crear_sesion,
                            usuario_actual, cerrar_sesion, cookie_sesion, cookie_borrada,
                            leer_estado, guardar_estado, leer_perfil, guardar_perfil, eliminar_cuenta,
-                           tiene_rol_gestion, es_administrador, listar_usuarios_roles, actualizar_rol_usuario)
+                           tiene_rol_gestion, es_administrador, listar_usuarios_roles, actualizar_rol_usuario, obtener_resumen_academico_admin)
 from catalogo_global import (listar_planes_globales, guardar_plan_global,
                              listar_notificaciones_gestion, actualizar_estado_notificacion,
                              revisar_plan_global, obtener_tematica_global, guardar_tematica_global)
@@ -154,6 +154,10 @@ def aplicacion(environ, start_response):
             if not es_administrador(usuario):
                 return responder(start_response, '403 Forbidden', {'error': 'Solo administradores pueden gestionar roles.'}, origin_ok)
             return responder(start_response, '200 OK', {'ok': True, 'usuarios': listar_usuarios_roles()}, origin_ok)
+        if metodo == 'GET' and ruta == '/api/admin/resumen-academico':
+            if not es_administrador(usuario):
+                return responder(start_response, '403 Forbidden', {'error': 'Solo administradores pueden consultar el resumen académico.'}, origin_ok)
+            return responder(start_response, '200 OK', obtener_resumen_academico_admin(), origin_ok)
         if metodo != 'POST' or ruta not in ('/api/perfil', '/api/simulacion', '/api/sincronizar', '/api/evaluar', '/api/alternar-materia', '/api/grafo', '/api/chat', '/api/estandarizar-plan', '/api/calendario', '/api/planes-globales', '/api/planes-globales/revisar', '/api/notificaciones/estado', '/api/admin/usuarios/rol', '/api/admin/tematica'):
             return responder(start_response, '404 Not Found', {'error': 'Ruta no encontrada'}, origin_ok)
         datos = recibir_json(environ)
